@@ -83,7 +83,7 @@ class _FakeModel:
 
 
 class _Raw:
-    usage_metadata = {"input_tokens": 11, "output_tokens": 7}
+    usage_metadata = {"input_tokens": 11, "output_tokens": 7}  # noqa: RUF012
 
 
 async def test_real_provider_path_uses_reported_usage(monkeypatch):
