@@ -53,3 +53,80 @@ def test_usage_merge_sums():
     merged = merge_usage(a, a)
     assert merged["total_tokens"] == 6 and merged["calls"] == 2
     assert merge_usage(None, None)["calls"] == 0
+
+
+class _Settings:
+    llm_provider = "openai"
+    llm_model = "m"
+
+    class llm_api_key:
+        @staticmethod
+        def get_secret_value():
+            return "k"
+
+
+class _FakeRunnable:
+    def __init__(self, result):
+        self.result = result
+
+    async def ainvoke(self, _messages):
+        return self.result
+
+
+class _FakeModel:
+    def __init__(self, result):
+        self.result = result
+
+    def with_structured_output(self, _schema, include_raw=False):
+        assert include_raw
+        return _FakeRunnable(self.result)
+
+
+class _Raw:
+    usage_metadata = {"input_tokens": 11, "output_tokens": 7}
+
+
+async def test_real_provider_path_uses_reported_usage(monkeypatch):
+    parsed = Classification(category=Category.BILLING, summary="s")
+    monkeypatch.setattr(llm, "get_settings", lambda: _Settings())
+    monkeypatch.setattr(
+        llm, "get_llm", lambda: _FakeModel({"parsed": parsed, "raw": _Raw(), "parsing_error": None})
+    )
+    result = await llm.call_structured(
+        Classification, system="s", user="u", offline=lambda: parsed
+    )
+    assert result.output.category is Category.BILLING
+    assert (result.usage.input_tokens, result.usage.output_tokens) == (11, 7)
+
+
+async def test_real_provider_unparseable_output_retries_then_raises(monkeypatch):
+    monkeypatch.setattr(llm, "get_settings", lambda: _Settings())
+    monkeypatch.setattr(
+        llm, "get_llm", lambda: _FakeModel({"parsed": None, "raw": _Raw(), "parsing_error": "bad"})
+    )
+    with pytest.raises(llm.LLMError):
+        await llm.call_structured(
+            Classification,
+            system="s",
+            user="u",
+            offline=lambda: Classification(category=Category.OTHER, summary="x"),
+        )
+
+
+def test_get_llm_rejects_unknown_provider_and_missing_key(monkeypatch):
+    class S(_Settings):
+        llm_provider = "bogus"
+
+    monkeypatch.setattr(llm, "get_settings", lambda: S())
+    with pytest.raises(llm.LLMError, match="not supported"):
+        llm.get_llm()
+
+    class NoKey(_Settings):
+        class llm_api_key:
+            @staticmethod
+            def get_secret_value():
+                return ""
+
+    monkeypatch.setattr(llm, "get_settings", lambda: NoKey())
+    with pytest.raises(llm.LLMError, match="LLM_API_KEY"):
+        llm.get_llm()

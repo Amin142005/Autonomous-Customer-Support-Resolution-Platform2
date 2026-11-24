@@ -49,20 +49,56 @@ def is_fake_provider() -> bool:
     return get_settings().llm_provider == FAKE_PROVIDER
 
 
+# provider name -> pip package that LangChain needs for it (installed with ``uv sync --extra <name>``)
+PROVIDER_PACKAGES = {
+    "openai": "langchain-openai",
+    "anthropic": "langchain-anthropic",
+    "google_genai": "langchain-google-genai",
+}
+LLM_TIMEOUT_SECONDS = 60
+LLM_TEMPERATURE = 0
+
+
 def get_llm():
     """A LangChain chat model for the configured real provider. Never called for ``fake``."""
     settings = get_settings()
-    if settings.llm_provider == FAKE_PROVIDER:
+    provider = settings.llm_provider
+    if provider == FAKE_PROVIDER:
         raise LLMError("the fake provider has no chat model; use call_structured with offline=")
+    if provider not in PROVIDER_PACKAGES:
+        raise LLMError(
+            f"LLM_PROVIDER={provider!r} is not supported; use 'fake' or one of "
+            f"{', '.join(sorted(PROVIDER_PACKAGES))}"
+        )
     if not settings.llm_model:
         raise LLMError("LLM_MODEL must be set for a real provider")
+    key = settings.llm_api_key.get_secret_value()
+    if not key:
+        raise LLMError("LLM_API_KEY must be set for a real provider")
     from langchain.chat_models import init_chat_model
 
-    kwargs = {}
-    key = settings.llm_api_key.get_secret_value()
-    if key:
-        kwargs["api_key"] = key
-    return init_chat_model(settings.llm_model, model_provider=settings.llm_provider, **kwargs)
+    try:
+        return init_chat_model(
+            settings.llm_model,
+            model_provider=provider,
+            api_key=key,
+            temperature=LLM_TEMPERATURE,
+            timeout=LLM_TIMEOUT_SECONDS,
+            max_retries=2,
+        )
+    except ImportError as exc:
+        raise LLMError(
+            f"missing package for {provider}: run `uv sync --extra {provider}` "
+            f"({PROVIDER_PACKAGES[provider]})"
+        ) from exc
+
+
+def _real_usage(raw: object, fallback_in: int, fallback_out: int) -> TokenUsage:
+    """Token counts the provider reported (``usage_metadata``), else the rough estimate."""
+    meta = getattr(raw, "usage_metadata", None) or {}
+    input_tokens = int(meta.get("input_tokens") or fallback_in)
+    output_tokens = int(meta.get("output_tokens") or fallback_out)
+    return _usage(input_tokens, output_tokens)
 
 
 async def call_structured(
@@ -93,19 +129,26 @@ async def call_structured(
     last_error: Exception | None = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            runnable = get_llm().with_structured_output(schema)
-            raw = await runnable.ainvoke(
+            runnable = get_llm().with_structured_output(schema, include_raw=True)
+            result = await runnable.ainvoke(
                 [("system", system), ("human", user)],
             )
-            output = raw if isinstance(raw, schema) else schema.model_validate(raw)
+            parsed = result.get("parsed")
+            if parsed is None:
+                raise ValueError(str(result.get("parsing_error") or "no parsed output"))
+            output = parsed if isinstance(parsed, schema) else schema.model_validate(parsed)
             return StructuredResult(
                 output=output,
-                usage=_usage(input_tokens, estimate_tokens(output.model_dump_json())),
+                usage=_real_usage(
+                    result.get("raw"), input_tokens, estimate_tokens(output.model_dump_json())
+                ),
                 duration_ms=_ms(started),
             )
         except (ValidationError, ValueError) as exc:
             last_error = exc
             logger.warning("structured output invalid (%s, attempt %d)", agent, attempt)
+        except LLMError:
+            raise
         except Exception as exc:
             raise LLMError(f"{agent}: {type(exc).__name__}") from exc
     raise LLMError(f"{agent}: no valid structured output after {MAX_ATTEMPTS} attempts") from last_error

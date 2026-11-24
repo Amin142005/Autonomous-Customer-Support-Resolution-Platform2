@@ -21,6 +21,10 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[project.optional-dependencies]
+openai = ["langchain-openai>=1.0.0"]
+anthropic = ["langchain-anthropic>=1.0.0"]
+
 [project.scripts]
 clouddesk = "clouddesk:main"
 
