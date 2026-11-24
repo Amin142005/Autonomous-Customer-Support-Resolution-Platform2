@@ -130,3 +130,33 @@ def test_get_llm_rejects_unknown_provider_and_missing_key(monkeypatch):
     monkeypatch.setattr(llm, "get_settings", lambda: NoKey())
     with pytest.raises(llm.LLMError, match="LLM_API_KEY"):
         llm.get_llm()
+
+
+def _capture_init(monkeypatch, base_url, provider="openai"):
+    """Run ``get_llm`` with a stand-in for LangChain and return the keyword arguments it got."""
+    from langchain import chat_models
+
+    seen = {}
+
+    class S(_Settings):
+        llm_provider = provider
+        openai_base_url = base_url
+
+    monkeypatch.setattr(llm, "get_settings", lambda: S())
+    monkeypatch.setattr(chat_models, "init_chat_model", lambda *a, **kw: seen.update(kw) or object())
+    llm.get_llm()
+    return seen
+
+
+def test_openai_base_url_is_passed_when_set(monkeypatch):
+    seen = _capture_init(monkeypatch, " https://openrouter.ai/api/v1 ")
+    assert seen["base_url"] == "https://openrouter.ai/api/v1"
+    assert seen["model_provider"] == "openai" and seen["api_key"] == "k"
+
+
+def test_openai_base_url_empty_means_provider_default(monkeypatch):
+    assert "base_url" not in _capture_init(monkeypatch, "")
+
+
+def test_base_url_is_ignored_for_other_providers(monkeypatch):
+    assert "base_url" not in _capture_init(monkeypatch, "https://example.test/v1", provider="anthropic")

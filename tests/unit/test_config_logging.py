@@ -22,6 +22,7 @@ _ENV_KEYS = (
     "LLM_PROVIDER",
     "LLM_API_KEY",
     "LLM_MODEL",
+    "OPENAI_BASE_URL",
     "EMBEDDING_PROVIDER",
     "EMBEDDING_MODEL",
     "EMBEDDING_DIMENSIONS",
@@ -239,3 +240,10 @@ def test_setup_logging_replaces_previous_handlers(log_buffer: io.StringIO):
     setup_logging(stream=log_buffer)
     root = logging.getLogger()
     assert len(root.handlers) == 1
+
+
+def test_openai_base_url_defaults_empty_and_reads_env(monkeypatch):
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    assert Settings(_env_file=None).openai_base_url == ""
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.groq.com/openai/v1")
+    assert Settings(_env_file=None).openai_base_url == "https://api.groq.com/openai/v1"

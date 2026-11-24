@@ -77,6 +77,10 @@ def get_llm():
         raise LLMError("LLM_API_KEY must be set for a real provider")
     from langchain.chat_models import init_chat_model
 
+    options: dict[str, object] = {}
+    base_url = settings.openai_base_url.strip()
+    if provider == "openai" and base_url:
+        options["base_url"] = base_url  # any OpenAI-compatible endpoint (OpenRouter, Groq, ...)
     try:
         return init_chat_model(
             settings.llm_model,
@@ -85,6 +89,7 @@ def get_llm():
             temperature=LLM_TEMPERATURE,
             timeout=LLM_TIMEOUT_SECONDS,
             max_retries=2,
+            **options,
         )
     except ImportError as exc:
         raise LLMError(

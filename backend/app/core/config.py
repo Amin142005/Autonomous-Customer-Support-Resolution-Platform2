@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     llm_provider: str = "fake"
     llm_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     llm_model: str = ""
+    # Optional. Only used when LLM_PROVIDER=openai: point it at any OpenAI-compatible endpoint
+    # (OpenRouter, Groq, ...). Empty means the provider default (api.openai.com).
+    openai_base_url: str = ""
 
     embedding_provider: str = "fake"
     embedding_model: str = ""
