@@ -27,7 +27,7 @@ export default function TicketsPage() {
     [q, status, severity, page],
   );
 
-  const select = "rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
+  const select = "px-3 py-2";
   return (
     <>
       <PageHeader title="Tickets" subtitle="Newest first. Open one to see the customer and the thread." />
@@ -35,7 +35,7 @@ export default function TicketsPage() {
         <input
           aria-label="Search tickets"
           placeholder="Search subject, body or CD-1001"
-          className="w-64 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="w-72 px-3 py-2"
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -63,15 +63,15 @@ export default function TicketsPage() {
             <>
               <Table headers={["Ticket", "Subject", "Customer", "Category", "Status", "Severity", "Approval", "Updated"]}>
                 {data.items.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
+                  <tr key={t.id} className="transition-colors hover:bg-brand-soft/50">
                     <Td>
-                      <Link className="font-medium text-brand underline" href={`/tickets/${t.ticket_number}`}>
+                      <Link className="font-semibold text-brand hover:underline" href={`/tickets/${t.ticket_number}`}>
                         {t.ticket_number}
                       </Link>
                     </Td>
                     <Td>{t.subject}</Td>
                     <Td>
-                      <Link className="underline" href={`/customers/${t.customer_id}`}>{t.customer_name}</Link>
+                      <Link className="text-slate-700 hover:text-brand hover:underline" href={`/customers/${t.customer_id}`}>{t.customer_name}</Link>
                     </Td>
                     <Td>{humanize(t.category)}</Td>
                     <Td><StatusPill value={t.status} /></Td>

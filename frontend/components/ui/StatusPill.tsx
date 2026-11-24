@@ -29,8 +29,9 @@ export function StatusPill({ value }: { value: string | null | undefined }) {
   return (
     <span
       data-testid="status-pill"
-      className={cn("inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", tone)}
+      className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", tone)}
     >
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
       {humanize(value)}
     </span>
   );

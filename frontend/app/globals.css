@@ -3,5 +3,17 @@
 @tailwind utilities;
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-slate-100 text-slate-900 antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+input,
+select,
+textarea {
+  @apply rounded-lg border border-slate-300 bg-white text-sm shadow-sm transition;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  @apply border-brand outline-none ring-2 ring-brand/20;
 }

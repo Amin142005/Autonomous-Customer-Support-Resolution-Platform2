@@ -38,28 +38,57 @@ function LoginForm() {
   }
 
   return (
-    <div className="mx-auto mt-24 max-w-md rounded-lg border border-slate-200 bg-white p-8">
-      <h1 className="text-xl font-bold text-brand">CloudDesk</h1>
-      <p className="mt-1 text-sm text-slate-500">Support console. Demo mode: pick a user.</p>
-      {reason && REASONS[reason] && (
-        <p role="status" className="mt-4 rounded bg-amber-50 p-2 text-sm text-amber-800">
-          {REASONS[reason]}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 rounded bg-red-50 p-2 text-sm text-red-800">
-          {error}
-        </p>
-      )}
-      <div className="mt-6 space-y-3">
-        {DEMO_USERS.map((u) => (
-          <div key={u.email}>
-            <Button className="w-full" disabled={busy} onClick={() => signIn(u.email)}>
-              {u.label}
-            </Button>
-            <p className="mt-1 text-center text-xs text-slate-500">{u.note}</p>
+    <div className="flex min-h-screen">
+      <div className="hidden w-1/2 flex-col justify-between bg-ink-side p-12 text-white lg:flex">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-bold">C</span>
+          <span className="text-xl font-bold tracking-tight">CloudDesk</span>
+        </div>
+        <div>
+          <h2 className="text-4xl font-bold leading-tight tracking-tight">
+            Support tickets,
+            <br />
+            investigated by AI.
+            <br />
+            Decided by people.
+          </h2>
+          <p className="mt-5 max-w-md text-slate-400">
+            Six specialist agents classify, research and plan a fix for every ticket. Refunds and account changes
+            always wait for a human to approve.
+          </p>
+        </div>
+        <p className="text-xs text-slate-500">Autonomous Customer Support and Resolution Platform</p>
+      </div>
+      <div className="flex flex-1 items-center justify-center bg-slate-100 p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-8 shadow-card">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back</h1>
+          <p className="mt-1 text-sm text-slate-500">Support console. Demo mode: pick a user.</p>
+          {reason && REASONS[reason] && (
+            <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+              {REASONS[reason]}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+              {error}
+            </p>
+          )}
+          <div className="mt-6 space-y-4">
+            {DEMO_USERS.map((u, i) => (
+              <div key={u.email}>
+                <Button
+                  variant={i === 0 ? "primary" : "secondary"}
+                  className="w-full py-2.5"
+                  disabled={busy}
+                  onClick={() => signIn(u.email)}
+                >
+                  {u.label}
+                </Button>
+                <p className="mt-1.5 text-center text-xs text-slate-500">{u.note}</p>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
     </div>
   );

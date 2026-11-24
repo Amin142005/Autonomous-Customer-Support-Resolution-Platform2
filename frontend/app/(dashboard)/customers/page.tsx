@@ -25,7 +25,7 @@ export default function CustomersPage() {
       <input
         aria-label="Search customers"
         placeholder="Search name, company or email"
-        className="mb-4 w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+        className="mb-4 w-72 px-3 py-2"
         value={search}
         onChange={(e) => {
           setSearch(e.target.value);
