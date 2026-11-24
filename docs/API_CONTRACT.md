@@ -148,3 +148,6 @@ CustomerMemory = { id, customer_id, kind: "preference"|"past_issue"|"troubleshoo
 
 ## Contract changes in Phase 4
 The Customer, Subscription, Workspace, CustomerMemory, Escalation and TicketMessage shapes now match the database model (`backend/app/models/entities.py`) instead of the first draft: `plan_name`, `region`, `lifetime_value`, `mrr` on Customer/Subscription, `priority`/`assigned_team`/`created_by` on Escalation and the `ai` message role were dropped or renamed. `CustomerDetail` and `TicketDetail` return `workspaces` (a list) because a customer can own several. Response models live in `backend/app/schemas/{records,tickets,customers}.py`; `frontend/lib/types.ts` will copy them in Phase 12.
+
+## Admin routes (implemented)
+`GET /escalations?status=`, `PATCH /escalations/{id}` (body `{status}`, agent+), `GET /agents` (viewer+), `GET /audit?page=&page_size=&actor=&action=` (admin; rows are the request audit log, so `action` is `METHOD path`), `GET /settings` (admin, no secrets). Escalation status values are `open`, `acknowledged`, `closed` (the contract text above says `resolved` in the PATCH body; the code uses `closed`). `GET /agents` has no `recent_runs` yet.

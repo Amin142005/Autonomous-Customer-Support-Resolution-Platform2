@@ -13,12 +13,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agents.checkpointer import close_checkpointer
 from app import distribution_version
+from app.api.agents import router as agents_router
 from app.api.approvals import router as approvals_router
+from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.customers import router as customers_router
 from app.api.dashboard import router as dashboard_router
+from app.api.escalations import router as escalations_router
 from app.api.health import router as health_router
 from app.api.knowledge import router as knowledge_router
+from app.api.settings import router as settings_router
 from app.api.tickets import router as tickets_router
 from app.core.config import get_settings
 from app.core.database import create_tables, dispose_engine
@@ -74,6 +78,10 @@ def create_app() -> FastAPI:
     app.include_router(customers_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(dashboard_router, prefix="/api/v1")
+    app.include_router(escalations_router, prefix="/api/v1")
+    app.include_router(agents_router, prefix="/api/v1")
+    app.include_router(audit_router, prefix="/api/v1")
+    app.include_router(settings_router, prefix="/api/v1")
     return app
 
 
