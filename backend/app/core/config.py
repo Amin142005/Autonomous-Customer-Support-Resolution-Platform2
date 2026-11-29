@@ -23,6 +23,7 @@ _SECRET_FIELDS = (
     "llm_api_key",
     "qdrant_api_key",
     "langchain_api_key",
+    "smtp_password",
 )
 
 
@@ -89,6 +90,18 @@ class Settings(BaseSettings):
 
     rate_limit_per_minute: int = 120
     sample_data_dir: str = "sample_data"
+
+    # Customer emails. "mock" only records calls (CLAUDE.md non-goal: no real emails in tests),
+    # "file" writes each email as an .eml file under email_outbox_dir (the demo's local mail
+    # capture), "smtp" sends real mail through an SMTP server.
+    email_backend: Literal["mock", "file", "smtp"] = "mock"
+    email_from: str = "CloudDesk Support <support@clouddesk.demo>"
+    email_outbox_dir: str = "./data/outbox"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr = Field(default=SecretStr(""), repr=False)
+    smtp_use_tls: bool = True
 
     langchain_tracing_v2: bool = False
     langchain_api_key: SecretStr = Field(default=SecretStr(""), repr=False)

@@ -34,7 +34,7 @@ from app.schemas.common import (
     SenderType,
     TicketStatus,
 )
-from app.services import ticket_service, workflow_view
+from app.services import customer_emails, ticket_service, workflow_view
 
 logger = logging.getLogger("clouddesk.workflow")
 
@@ -236,6 +236,9 @@ async def _auto_send_reply(state: dict[str, Any]) -> None:
         ticket = await tickets.get(ticket_id)
         if ticket.status in (TicketStatus.NEW.value, TicketStatus.IN_PROGRESS.value):
             await tickets.set_status(ticket, TicketStatus.WAITING_ON_CUSTOMER)
+        await customer_emails.send_ticket_reply_email(
+            session, ticket, sender_name=AI_SENDER_NAME, body=body
+        )
 
 
 async def _fail(run_id: str, exc: Exception) -> None:

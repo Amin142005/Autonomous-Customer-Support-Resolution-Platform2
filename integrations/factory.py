@@ -1,7 +1,12 @@
-"""One place that decides which adapter is used. v1 returns mocks for every service."""
+"""One place that decides which adapter is used. Billing, notifications and workspace admin
+return mocks (CLAUDE.md non-goal); email follows ``EMAIL_BACKEND``: mock (default), the local
+file capture, or real SMTP."""
 
 from functools import lru_cache
 
+from app.core.config import get_settings
+
+from integrations.email_backends import FileEmailService, SmtpEmailService
 from integrations.mock.services import (
     MockBillingService,
     MockEmailService,
@@ -23,6 +28,18 @@ def get_billing() -> BillingService:
 
 @lru_cache(maxsize=1)
 def get_email() -> EmailService:
+    settings = get_settings()
+    if settings.email_backend == "file":
+        return FileEmailService(settings.email_outbox_dir, settings.email_from)
+    if settings.email_backend == "smtp":
+        return SmtpEmailService(
+            host=settings.smtp_host,
+            port=settings.smtp_port,
+            username=settings.smtp_username,
+            password=settings.smtp_password.get_secret_value(),
+            use_tls=settings.smtp_use_tls,
+            from_address=settings.email_from,
+        )
     return MockEmailService()
 
 

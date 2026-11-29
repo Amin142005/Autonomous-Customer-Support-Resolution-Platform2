@@ -37,7 +37,7 @@ from app.schemas.tickets import (
     TicketSummary,
     WorkflowEventOut,
 )
-from app.services import workflow_view
+from app.services import customer_emails, workflow_view
 
 ESCALATION_TEAM = "support_leads"
 HISTORY_LIMIT = 10
@@ -230,15 +230,18 @@ async def reply(
     ticket = await find_ticket(session, ticket_ref)
     if not data.internal and ticket.status == TicketStatus.CLOSED.value:
         raise TicketClosedError(ticket.number)
+    author = await _author_name(session, caller)
     message = await TicketMessageRepository(session).add(
         ticket_id=ticket.id,
         sender_type=SenderType.AGENT.value,
-        sender_name=await _author_name(session, caller),
+        sender_name=author,
         body=data.body,
         is_internal=data.internal,
     )
-    if not data.internal and ticket.status == TicketStatus.NEW.value:
-        await TicketRepository(session).set_status(ticket, TicketStatus.IN_PROGRESS)
+    if not data.internal:
+        if ticket.status == TicketStatus.NEW.value:
+            await TicketRepository(session).set_status(ticket, TicketStatus.IN_PROGRESS)
+        await customer_emails.send_ticket_reply_email(session, ticket, sender_name=author, body=data.body)
     return _message_out(message)
 
 
@@ -251,13 +254,15 @@ async def request_info(
     body = "To help us resolve this, please tell us:\n" + "\n".join(
         f"{i}. {q}" for i, q in enumerate(data.questions, start=1)
     )
+    author = await _author_name(session, caller)
     message = await TicketMessageRepository(session).add(
         ticket_id=ticket.id,
         sender_type=SenderType.AGENT.value,
-        sender_name=await _author_name(session, caller),
+        sender_name=author,
         body=body,
     )
     await TicketRepository(session).set_status(ticket, TicketStatus.WAITING_ON_CUSTOMER)
+    await customer_emails.send_ticket_reply_email(session, ticket, sender_name=author, body=body)
     return _message_out(message)
 
 

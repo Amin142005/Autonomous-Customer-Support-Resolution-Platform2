@@ -19,6 +19,7 @@ from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.customers import router as customers_router
 from app.api.dashboard import router as dashboard_router
+from app.api.dev import router as dev_router
 from app.api.escalations import router as escalations_router
 from app.api.health import router as health_router
 from app.api.knowledge import router as knowledge_router
@@ -84,6 +85,8 @@ def create_app() -> FastAPI:
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(audit_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
+    if get_settings().demo_mode:
+        app.include_router(dev_router, prefix="/api/v1")
     return app
 
 
