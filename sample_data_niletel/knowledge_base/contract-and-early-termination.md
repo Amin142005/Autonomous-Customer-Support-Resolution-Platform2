@@ -1,0 +1,18 @@
+---
+title: Contract and early termination fee
+category: account
+tags: [contract, etf, termination]
+summary: Early-termination fees on annual contracts.
+---
+
+
+# Contract and early termination fee
+
+## Policy
+Annual contracts carry an early-termination fee: 2 months of the plan price. Monthly plans have no fee.
+
+## What to tell the customer
+State the exact fee for their plan before they decide. The fee is waived for moves to uncovered areas and for documented service failures.
+
+## Verification
+Check contract type and start date before quoting any fee.

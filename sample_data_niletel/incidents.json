@@ -1,0 +1,62 @@
+[
+ {
+  "key": "inc_maadi_fiber_cut",
+  "title": "Fiber cut affecting Maadi and Degla",
+  "service": "fiber",
+  "status": "active",
+  "severity": "high",
+  "description": "A roadworks crew cut a backbone fiber near Maadi. Home fiber customers in Maadi and Degla have no service. Repair crew is on site.",
+  "started_at": "2026-11-28T06:40:00+02:00",
+  "resolved_at": null
+ },
+ {
+  "key": "inc_alex_data_degradation",
+  "title": "Mobile data degradation in Alexandria",
+  "service": "mobile-data",
+  "status": "active",
+  "severity": "medium",
+  "description": "Congestion on two Alexandria sites is slowing mobile data in Sidi Gaber and Smouha. Capacity upgrade in progress.",
+  "started_at": "2026-11-28T13:15:00+02:00",
+  "resolved_at": null
+ },
+ {
+  "key": "inc_payment_gateway",
+  "title": "Card payment timeouts",
+  "service": "payments",
+  "status": "resolved",
+  "severity": "medium",
+  "description": "The card gateway timed out for some payments. Wallet and Fawry were unaffected.",
+  "started_at": "2026-11-25T18:02:00+02:00",
+  "resolved_at": "2026-11-25T20:45:00+02:00"
+ },
+ {
+  "key": "inc_sms_delay",
+  "title": "OTP SMS delivery delays",
+  "service": "sms",
+  "status": "resolved",
+  "severity": "low",
+  "description": "Some OTP and notification SMS messages were delayed up to 10 minutes.",
+  "started_at": "2026-11-22T09:30:00+02:00",
+  "resolved_at": "2026-11-22T11:10:00+02:00"
+ },
+ {
+  "key": "inc_dokki_dslam",
+  "title": "Exchange fault in Dokki",
+  "service": "fiber",
+  "status": "resolved",
+  "severity": "high",
+  "description": "A power fault at the Dokki exchange cut service for around 400 lines.",
+  "started_at": "2026-11-15T02:10:00+02:00",
+  "resolved_at": "2026-11-15T07:55:00+02:00"
+ },
+ {
+  "key": "inc_app_login",
+  "title": "App login failures",
+  "service": "app",
+  "status": "resolved",
+  "severity": "medium",
+  "description": "A bad app release broke login for some Android users. Rollback completed.",
+  "started_at": "2026-11-10T16:20:00+02:00",
+  "resolved_at": "2026-11-10T19:00:00+02:00"
+ }
+]

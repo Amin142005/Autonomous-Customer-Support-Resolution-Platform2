@@ -1,0 +1,72 @@
+[
+ {
+  "sku": "plan-mobile-start",
+  "name": "NileTel Mobile Start",
+  "description": "10 GB mobile data, 200 minutes, 100 SMS.",
+  "kind": "plan",
+  "monthly_price": 120
+ },
+ {
+  "sku": "plan-mobile-plus",
+  "name": "NileTel Mobile Plus",
+  "description": "30 GB, 1000 minutes, data rollover for one month.",
+  "kind": "plan",
+  "monthly_price": 250
+ },
+ {
+  "sku": "plan-mobile-max",
+  "name": "NileTel Mobile Max",
+  "description": "60 GB, unlimited local calls, rollover included.",
+  "kind": "plan",
+  "monthly_price": 400
+ },
+ {
+  "sku": "plan-fiber-50",
+  "name": "NileTel Fiber 50",
+  "description": "Home fiber 50 Mbps, 500 GB monthly quota.",
+  "kind": "plan",
+  "monthly_price": 350
+ },
+ {
+  "sku": "plan-fiber-100",
+  "name": "NileTel Fiber 100",
+  "description": "Home fiber 100 Mbps, 1 TB monthly quota.",
+  "kind": "plan",
+  "monthly_price": 550
+ },
+ {
+  "sku": "plan-fiber-200",
+  "name": "NileTel Fiber 200",
+  "description": "Home fiber 200 Mbps, 2 TB monthly quota.",
+  "kind": "plan",
+  "monthly_price": 800
+ },
+ {
+  "sku": "plan-business-pro",
+  "name": "NileTel Business Pro",
+  "description": "Fiber 200 Mbps, 10 mobile lines, static IP add-on available.",
+  "kind": "plan",
+  "monthly_price": 2500
+ },
+ {
+  "sku": "addon-extra-data-10",
+  "name": "Extra Data 10 GB",
+  "description": "One-time 10 GB add-on, expires with the bundle.",
+  "kind": "addon",
+  "monthly_price": 60
+ },
+ {
+  "sku": "addon-roaming-week",
+  "name": "Roaming Week",
+  "description": "7-day roaming bundle: 3 GB and 60 minutes in most destinations.",
+  "kind": "addon",
+  "monthly_price": 200
+ },
+ {
+  "sku": "device-mesh-unit",
+  "name": "Mesh Wi-Fi Unit",
+  "description": "Extra mesh node for large apartments, 12-month installment.",
+  "kind": "device",
+  "monthly_price": 150
+ }
+]

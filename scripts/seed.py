@@ -1,7 +1,9 @@
 """Load the sample data into the configured database (``make seed``).
 
-Creates missing tables, then loads ``sample_data/`` only when the database is empty,
-so running it twice is harmless. Prints CD-1002 and the customer count as a checkpoint.
+Creates missing tables, then loads the configured sample data only when the database is
+empty, so running it twice is harmless. Prints one seeded ticket and the customer count as a
+checkpoint - the newest ticket in the dataset, so the script works for any SAMPLE_DATA_DIR
+(sample_data, sample_data_niletel, ...).
 """
 
 import asyncio
@@ -22,13 +24,14 @@ async def main() -> int:
     for table, count in result.counts.items():
         print(f"  {table}: {count}")
     async with session_scope() as session:
-        ticket = await TicketRepository(session).get_by_number("CD-1002")
+        rows, _total = await TicketRepository(session).page(limit=1)
         customers = await CustomerRepository(session).count()
-        if ticket is None:
-            print("CD-1002 is missing")
+        if not rows:
+            print("no tickets were seeded")
             return 1
+        ticket = rows[0]
         owner = await CustomerRepository(session).get(ticket.customer_id)
-        print(f"CD-1002 {ticket.subject!r} for {owner.company if owner else '?'}; {customers} customers")
+        print(f"{ticket.number} {ticket.subject!r} for {owner.company if owner else '?'}; {customers} customers")
     await dispose_engine()
     return 0
 
