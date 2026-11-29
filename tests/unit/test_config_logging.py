@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 _ENV_KEYS = (
     "DEMO_MODE",
+    "AUTO_SEND_REPLIES",
     "ENVIRONMENT",
     "CORS_ORIGINS",
     "JWT_SECRET",

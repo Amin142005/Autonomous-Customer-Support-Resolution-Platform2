@@ -15,16 +15,25 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import database
+from app.core.config import get_settings
 from app.core.observability import WorkflowTracer
 from app.models.entities import WorkflowRun
 from app.repositories import (
     ApprovalRepository,
     CustomerRepository,
     ResolutionActionRepository,
+    TicketMessageRepository,
     TicketRepository,
     WorkflowRunRepository,
 )
-from app.schemas.common import ActionStatus, ApprovalStatus, EventType, RunStatus, TicketStatus
+from app.schemas.common import (
+    ActionStatus,
+    ApprovalStatus,
+    EventType,
+    RunStatus,
+    SenderType,
+    TicketStatus,
+)
 from app.services import ticket_service, workflow_view
 
 logger = logging.getLogger("clouddesk.workflow")
@@ -115,6 +124,7 @@ async def _drive(run_id: str, graph_input: Any, thread_id: str, tracer: Workflow
     async with database.session_scope() as session:
         repo = WorkflowRunRepository(session)
         await repo.set_status(await repo.get(run_id), RunStatus.COMPLETED)
+    await _auto_send_reply(state)
     usage = state.get("token_usage", {})
     await tracer.emit(
         EventType.WORKFLOW_COMPLETED,
@@ -188,6 +198,44 @@ async def _handle_interrupt(run_id: str, state: dict[str, Any], tracer: Workflow
         payload={"approval_id": approval_id, "tools": [a["tool"] for a in pending]},
     )
     logger.info("workflow paused for approval", extra={"workflow_id": run_id})
+
+
+AI_SENDER_NAME = "CloudDesk AI"
+
+_AUTO_SENDABLE_APPROVAL = {"not_required", "approved"}
+
+
+async def _auto_send_reply(state: dict[str, Any]) -> None:
+    """Post the AI's drafted reply to the customer when a run finished without a human gate.
+
+    Reached only by runs that completed: low-risk runs directly, approval runs after a human
+    approved. Escalated and rejected runs are skipped. Re-driving a run is safe: an identical
+    AI message already on the ticket is not posted twice.
+    """
+    if not get_settings().auto_send_replies:
+        return
+    body = (state.get("final_response") or "").strip()
+    ticket_id = state.get("ticket_id")
+    if not body or not ticket_id:
+        return
+    if state.get("escalation_required"):
+        return
+    if state.get("approval_status") not in _AUTO_SENDABLE_APPROVAL:
+        return
+    async with database.session_scope() as session:
+        messages = await TicketMessageRepository(session).list_for_ticket(ticket_id)
+        if any(m.sender_type == SenderType.SYSTEM.value and m.body == body for m in messages):
+            return
+        await TicketMessageRepository(session).add(
+            ticket_id=ticket_id,
+            sender_type=SenderType.SYSTEM.value,
+            sender_name=AI_SENDER_NAME,
+            body=body,
+        )
+        tickets = TicketRepository(session)
+        ticket = await tickets.get(ticket_id)
+        if ticket.status in (TicketStatus.NEW.value, TicketStatus.IN_PROGRESS.value):
+            await tickets.set_status(ticket, TicketStatus.WAITING_ON_CUSTOMER)
 
 
 async def _fail(run_id: str, exc: Exception) -> None:

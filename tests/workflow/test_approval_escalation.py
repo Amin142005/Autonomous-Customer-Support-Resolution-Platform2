@@ -140,7 +140,8 @@ def test_approve_resumes_and_runs_the_refund_exactly_once(client, agent_headers)
         "ticket_summary",
         "memory_update",
     ]
-    assert _ticket(client, agent_headers, number)["status"] == "in_progress"
+    # the approved reply is auto-sent to the customer, moving the ticket to waiting_on_customer
+    assert _ticket(client, agent_headers, number)["status"] == "waiting_on_customer"
 
 
 def test_approve_records_the_decision_in_the_trace(client, agent_headers):

@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     )
 
     demo_mode: bool = True
+    # Post the AI's drafted reply to the customer when a run finishes without a human gate
+    # (low risk, or approved by a human). Paused and escalated runs never auto-send.
+    auto_send_replies: bool = True
     environment: str = "development"
     cors_origins: str = "http://localhost:3000"
 
