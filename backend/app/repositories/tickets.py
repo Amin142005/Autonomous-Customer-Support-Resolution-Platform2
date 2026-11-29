@@ -55,11 +55,14 @@ class TicketRepository(BaseRepository[Ticket]):
         status: str | None = None,
         severity: str | None = None,
         search: str | None = None,
+        customer_id: str | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[Ticket], int]:
         """One page of tickets (newest first) plus the total that matches the filters."""
         conditions = []
+        if customer_id:
+            conditions.append(Ticket.customer_id == customer_id)
         if status:
             conditions.append(Ticket.status == status)
         if severity:

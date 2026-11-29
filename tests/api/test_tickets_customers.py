@@ -222,7 +222,9 @@ def test_customers_list_search_and_paging(client, viewer_headers):
     hit = client.get(f"{API}/customers", params={"search": "KESTREL"}, headers=viewer_headers).json()
     assert [c["company"] for c in hit["items"]] == ["Kestrel Analytics"]
     page = client.get(f"{API}/customers", params={"page_size": 3, "page": 3}, headers=viewer_headers).json()
-    assert len(page["items"]) == 2 and page["total"] == body["total"]
+    # registered portal customers can grow the table beyond the 8 seeded rows
+    expected = max(0, min(3, body["total"] - 6))
+    assert len(page["items"]) == expected and page["total"] == body["total"]
     assert client.get(f"{API}/customers", params={"page_size": 0}, headers=viewer_headers).status_code == 422
 
 
