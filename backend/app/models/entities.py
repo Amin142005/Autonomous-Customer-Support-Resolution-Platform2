@@ -78,6 +78,8 @@ class Customer(Base, IdMixin, TimestampMixin):
     company: Mapped[str] = mapped_column(String(255))
     plan: Mapped[str] = mapped_column(String(20), default=Plan.FREE.value)
     status: Mapped[str] = mapped_column(String(20), default="active")
+    # NULL for seeded demo customers: they cannot log in until they register a password.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
 
 

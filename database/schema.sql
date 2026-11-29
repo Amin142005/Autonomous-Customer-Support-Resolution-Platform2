@@ -40,6 +40,7 @@ CREATE TABLE customers (
     plan VARCHAR(20) NOT NULL,
     status VARCHAR(20) NOT NULL,
     timezone VARCHAR(64) NOT NULL,
+    password_hash VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
     CONSTRAINT pk_customers PRIMARY KEY (id),

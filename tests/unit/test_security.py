@@ -25,8 +25,8 @@ def test_round_trip_keeps_identity_and_role():
     assert (user.id, user.email, user.role) == ("u1", "sam@example.com", "agent")
 
 
-def test_role_ladder_is_viewer_agent_admin():
-    assert ROLE_LEVEL == {"viewer": 1, "agent": 2, "admin": 3}
+def test_role_ladder_is_customer_viewer_agent_admin():
+    assert ROLE_LEVEL == {"customer": 0, "viewer": 1, "agent": 2, "admin": 3}
     viewer, agent, admin = (decode_token(_token(r)) for r in ("viewer", "agent", "admin"))
     assert viewer.has_role("viewer") and not viewer.has_role("agent")
     assert agent.has_role("viewer") and agent.has_role("agent") and not agent.has_role("admin")

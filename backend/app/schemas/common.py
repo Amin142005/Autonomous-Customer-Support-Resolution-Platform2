@@ -41,6 +41,7 @@ class Channel(StrEnum):
 
 
 class Role(StrEnum):
+    CUSTOMER = "customer"
     VIEWER = "viewer"
     AGENT = "agent"
     ADMIN = "admin"

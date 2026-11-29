@@ -1,10 +1,13 @@
 """Demo login: pick one of the seeded profiles and sign an 8-hour token for it."""
 
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.passwords import hash_password, verify_password
 from app.core.security import DEMO_TOKEN_TTL, create_access_token
-from app.models.entities import Profile
-from app.repositories.people import ProfileRepository
+from app.models.entities import Customer, Profile
+from app.repositories.people import CustomerRepository, ProfileRepository
 from app.schemas.auth import TokenResponse, User
 from app.schemas.common import Role
 
@@ -41,3 +44,58 @@ async def demo_login(
         expires_in=int(DEMO_TOKEN_TTL.total_seconds()),
         user=to_user(profile),
     )
+
+
+class EmailAlreadyRegisteredError(ValueError):
+    """A customer with this email already exists."""
+
+
+class InvalidCredentialsError(ValueError):
+    """Email unknown, password wrong, or the account has no password yet."""
+
+
+def customer_to_user(customer: Customer) -> User:
+    return User(
+        id=customer.id,
+        email=customer.email,
+        full_name=customer.name,
+        role=Role.CUSTOMER,
+    )
+
+
+def _customer_token(customer: Customer) -> TokenResponse:
+    token = create_access_token(user_id=customer.id, email=customer.email, role=Role.CUSTOMER)
+    return TokenResponse(
+        access_token=token,
+        expires_in=int(DEMO_TOKEN_TTL.total_seconds()),
+        user=customer_to_user(customer),
+    )
+
+
+async def register_customer(
+    session: AsyncSession, *, email: str, password: str, name: str, company: str = ""
+) -> TokenResponse:
+    """Create a customer account with a password and sign it in."""
+    customers = CustomerRepository(session)
+    if await customers.get_by_email(email) is not None:
+        raise EmailAlreadyRegisteredError(email)
+    customer = Customer(
+        id=str(uuid.uuid4()),
+        email=email,
+        name=name,
+        company=company,
+        password_hash=hash_password(password),
+    )
+    session.add(customer)
+    await session.commit()
+    return _customer_token(customer)
+
+
+async def login_customer(session: AsyncSession, *, email: str, password: str) -> TokenResponse:
+    """Verify email + password and sign the customer in."""
+    customer = await CustomerRepository(session).get_by_email(email)
+    if customer is None or customer.password_hash is None:
+        raise InvalidCredentialsError(email)
+    if not verify_password(password, customer.password_hash):
+        raise InvalidCredentialsError(email)
+    return _customer_token(customer)

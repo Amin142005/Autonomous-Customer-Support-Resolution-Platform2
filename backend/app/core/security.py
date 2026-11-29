@@ -21,7 +21,12 @@ from app.schemas.common import Role
 ALGORITHM = "HS256"
 AUDIENCE = "authenticated"  # what Supabase puts in ``aud``; we issue the same value
 DEMO_TOKEN_TTL = timedelta(hours=8)
-ROLE_LEVEL: dict[str, int] = {Role.VIEWER.value: 1, Role.AGENT.value: 2, Role.ADMIN.value: 3}
+ROLE_LEVEL: dict[str, int] = {
+    Role.CUSTOMER.value: 0,  # portal users: below viewer, staff endpoints stay closed to them
+    Role.VIEWER.value: 1,
+    Role.AGENT.value: 2,
+    Role.ADMIN.value: 3,
+}
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -61,7 +66,7 @@ def create_access_token(
     ttl: timedelta = DEMO_TOKEN_TTL,
     now: datetime | None = None,
 ) -> str:
-    """Sign a token for ``user_id``. ``role`` must be one of the three known roles."""
+    """Sign a token for ``user_id``. ``role`` must be a known ``Role`` value."""
     issued = now or datetime.now(UTC)
     claims: dict[str, Any] = {
         "sub": user_id,
