@@ -51,4 +51,11 @@ def _vector_store(settings: Settings) -> ComponentCheck:
 def _llm(settings: Settings) -> ComponentCheck:
     if settings.llm_provider == "fake":
         return ComponentCheck(status="ok")
-    return ComponentCheck(status="error", detail="llm connectivity is not probed yet")
+    # A configured real provider is ready to serve; connectivity is proven by the first run
+    # (or by scripts/check_llm.py --call). The detail never includes the key or a URL.
+    from app.services.llm_status import llm_status
+
+    status = llm_status(settings)
+    if status["ready"]:
+        return ComponentCheck(status="ok", detail=f"configured: {settings.llm_provider}, not probed")
+    return ComponentCheck(status="error", detail="incomplete: " + ", ".join(status["missing"]))

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 
 from app.core.config import get_settings
 from app.core.security import AuthUser, Role, require_role
+from app.services.llm_status import llm_status
 
 router = APIRouter(prefix="/dev", tags=["dev"])
 
@@ -36,3 +37,9 @@ async def outbox(user: AuthUser = VIEWER) -> list[dict[str, str]]:
             }
         )
     return messages
+
+
+@router.get("/llm-check")
+async def llm_check(user: AuthUser = VIEWER) -> dict:
+    """What the real-LLM setup needs right now (same report as scripts/check_llm.py)."""
+    return llm_status()

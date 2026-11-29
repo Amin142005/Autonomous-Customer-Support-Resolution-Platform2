@@ -122,6 +122,7 @@ def test_ready_is_degraded_without_leaking_secrets():
         use_fake_redis=False,
         vector_store="qdrant",
         llm_provider="openai",
+        llm_model="gpt-4o-mini",
         llm_api_key=secret_key,
     )
     body = readiness(settings).model_dump()
@@ -131,7 +132,8 @@ def test_ready_is_degraded_without_leaking_secrets():
         "database": "error",
         "redis": "error",
         "vector_store": "error",
-        "llm": "error",
+        # a real provider with model + key is ready to serve; only the key is withheld
+        "llm": "ok",
     }
     assert "s3cret-pass" not in encoded
     assert "redis-pass" not in encoded
