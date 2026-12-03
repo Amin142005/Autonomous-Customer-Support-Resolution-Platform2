@@ -11,41 +11,79 @@ from __future__ import annotations
 import importlib.util
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from app.core.config import Settings, get_settings
-from app.core.llm import PROVIDER_PACKAGES
+from app.core.llm import PROVIDER_PACKAGES, LLMError, call_structured
 
 FAKE_PROVIDER = "fake"
 
-# The three ways to get a real model in front of CloudDesk. OpenRouter and Groq both speak the
-# OpenAI protocol, so they need no extra provider package beyond ``openai``.
+# The three ways to get a real model in front of CloudDesk. All of them speak the OpenAI
+# protocol, so one client package (``openai``) covers every recipe. Model ids drift: when a
+# call says "model not found", copy the current id from the provider's own model list.
 RECIPES: dict[str, dict[str, str]] = {
-    "openrouter": {
+    "google": {
         "LLM_PROVIDER": "openai",
-        "OPENAI_BASE_URL": "https://openrouter.ai/api/v1",
-        "LLM_MODEL": "openai/gpt-4o-mini",
-        "LLM_API_KEY": "sk-or-... from openrouter.ai/keys",
+        "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "LLM_MODEL": "gemini-3.8-flash",
+        "LLM_API_KEY": "AIza... from aistudio.google.com/apikey",
         "extra": "uv sync --extra openai",
     },
     "groq": {
         "LLM_PROVIDER": "openai",
         "OPENAI_BASE_URL": "https://api.groq.com/openai/v1",
-        "LLM_MODEL": "llama-3.3-70b-versatile",
+        "LLM_MODEL": "openai/gpt-oss-20b",
         "LLM_API_KEY": "gsk_... from console.groq.com/keys",
         "extra": "uv sync --extra openai",
     },
-    "google": {
-        "LLM_PROVIDER": "google_genai",
-        "LLM_MODEL": "gemini-2.0-flash",
-        "LLM_API_KEY": "AIza... from aistudio.google.com/apikey",
-        "extra": "uv sync --extra google_genai",
-    },
-    "anthropic": {
-        "LLM_PROVIDER": "anthropic",
-        "LLM_MODEL": "claude-3-5-sonnet-latest",
-        "LLM_API_KEY": "sk-ant-... from console.anthropic.com",
-        "extra": "uv sync --extra anthropic",
+    "openrouter": {
+        "LLM_PROVIDER": "openai",
+        "OPENAI_BASE_URL": "https://openrouter.ai/api/v1",
+        "LLM_MODEL": "google/gemma-4-31b-it:free",
+        "LLM_API_KEY": "sk-or-... from openrouter.ai/keys",
+        "extra": "uv sync --extra openai",
     },
 }
+
+
+class ProbeReply(BaseModel):
+    """The smallest structured answer. It proves schema output, not conversation quality."""
+
+    answer: str = Field(description="the single word pong")
+
+
+def _scrub(text: str, settings: Settings) -> str:
+    """Never let the key travel into a message, a log line or a screenshot."""
+    key = settings.llm_api_key.get_secret_value()
+    return text.replace(key, "***") if key else text
+
+
+async def probe(settings: Settings | None = None) -> dict[str, Any]:
+    """One real call that proves the key, the endpoint and structured output together.
+
+    The workflow only ever asks for structured output, so a plain text reply is not proof: a
+    provider can answer text and still reject the schema. This asks for the same shape the
+    agents ask for, once, and reports the answer, the tokens and the latency.
+    """
+    current = settings if settings is not None else get_settings()
+    try:
+        result = await call_structured(
+            ProbeReply,
+            system="You are a health check for a support platform.",
+            user="Reply with answer='pong' and nothing else.",
+            offline=lambda: ProbeReply(answer="pong"),
+            agent="check_llm",
+        )
+    except LLMError as exc:
+        return {"ok": False, "error": _scrub(str(exc), current)}
+    except Exception as exc:  # noqa: BLE001 - the command prints a reason, never a traceback
+        return {"ok": False, "error": _scrub(f"{type(exc).__name__}: {exc}", current)}
+    return {
+        "ok": True,
+        "answer": result.output.answer,
+        "tokens": result.usage.total_tokens,
+        "duration_ms": result.duration_ms,
+    }
 
 
 def _installed(package: str) -> bool:
@@ -78,7 +116,9 @@ def llm_status(settings: Settings | None = None) -> dict[str, Any]:
 
     missing: list[str] = []
     if provider not in PROVIDER_PACKAGES:
-        missing.append(f"LLM_PROVIDER={provider} is not supported (fake, {', '.join(sorted(PROVIDER_PACKAGES))})")
+        missing.append(
+            f"LLM_PROVIDER={provider} is not supported (fake, {', '.join(sorted(PROVIDER_PACKAGES))})"
+        )
     if not current.llm_model:
         missing.append("LLM_MODEL")
     if not current.llm_api_key.get_secret_value():

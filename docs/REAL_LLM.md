@@ -15,19 +15,30 @@ The same report is at `GET /api/v1/dev/llm-check` while `DEMO_MODE=true`.
 
 ## Pick a provider
 
-Put the block in `.env`, then restart the backend. All three options below are
-OpenAI-protocol providers except Google, which uses its own package.
+Put the block in `.env`, then restart the backend. Every option below speaks the OpenAI
+protocol, so one client package (`openai`) covers all three, and switching provider is three
+lines. The ids were current in December 2026; free tiers and model ids drift, so if a call says
+"model not found", copy the current id from the provider's own model list.
 
-| | OpenRouter | Groq | Google AI Studio |
+| | Google AI Studio | Groq | OpenRouter |
 |---|---|---|---|
-| `LLM_PROVIDER` | `openai` | `openai` | `google_genai` |
-| `OPENAI_BASE_URL` | `https://openrouter.ai/api/v1` | `https://api.groq.com/openai/v1` | - |
-| `LLM_MODEL` | `openai/gpt-4o-mini` | `llama-3.3-70b-versatile` | `gemini-2.0-flash` |
-| `LLM_API_KEY` | `sk-or-...` | `gsk_...` | `AIza...` |
-| package | `uv sync --extra openai` | `uv sync --extra openai` | `uv sync --extra google_genai` |
+| `LLM_PROVIDER` | `openai` | `openai` | `openai` |
+| `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `https://api.groq.com/openai/v1` | `https://openrouter.ai/api/v1` |
+| `LLM_MODEL` | `gemini-3.8-flash` | `openai/gpt-oss-20b` | `google/gemma-4-31b-it:free` |
+| `LLM_API_KEY` | `AIza...` | `gsk_...` | `sk-or-...` |
+| package | `uv sync --extra openai` | `uv sync --extra openai` | `uv sync --extra openai` |
+
+Free tiers are rate limited (Groq counts requests per minute and per day per model; OpenRouter's
+`:free` models allow 20 requests a minute and 50 a day without credits). One workflow run makes
+six model calls, so a single demo run is cheap, and a burst of runs can return 429.
+
+`--call` asks for the same **structured** output the agents ask for, not a chat reply. That
+distinction matters: a provider can answer plain text and still reject the schema the workflow
+needs, and the check is there to catch exactly that before a demo.
 
 The key goes in `.env` only. It is never logged, never returned by the API (settings mask it,
-the preflight reports only whether it is present).
+the preflight reports only whether it is present), and `probe()` replaces it with `***` in any
+error it prints.
 
 ## What changes, honestly
 
@@ -38,5 +49,6 @@ the preflight reports only whether it is present).
   embeddings. Switching embeddings is a separate step.
 - Refunds and account changes still pause for human approval (`APPROVAL_REQUIRED_FOR_REFUNDS`),
   and the auto-send from step 3 still only sends replies that passed the risk gate.
-- Costs: a demo run is a handful of small calls per ticket. Keep the model small
-  (`gpt-4o-mini`, `llama-3.3-70b-versatile`, `gemini-2.0-flash`) for the graduation demo.
+- Costs: a demo run is six small calls per ticket. Keep the model small
+  (`gemini-3.8-flash`, `openai/gpt-oss-20b`) for the graduation demo, and watch the token
+  counts the workflow panel already shows.
