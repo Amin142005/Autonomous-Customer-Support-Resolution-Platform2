@@ -106,6 +106,40 @@ def get_llm():
         ) from exc
 
 
+# Structured output methods, tried in order. Compatibility endpoints often reject json_schema
+# while accepting tool calling, and the other way round.
+STRUCTURED_METHODS = ("json_schema", "function_calling", "json_mode")
+
+
+def provider_error_detail(exc: Exception) -> str:
+    """The provider's own words: class, HTTP status and message. Never the request or the key."""
+    status = getattr(exc, "status_code", None)
+    response = getattr(exc, "response", None)
+    if status is None and response is not None:
+        status = getattr(response, "status_code", None)
+
+    message = ""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            message = str(error.get("message") or "")
+        elif error is not None:
+            message = str(error)
+        elif body.get("message"):
+            message = str(body["message"])
+    elif isinstance(body, str):
+        message = body
+    if not message and response is not None:
+        message = getattr(response, "text", "") or ""
+    if not message:
+        message = str(exc)
+    message = " ".join(str(message).split())[:300]
+
+    head = type(exc).__name__ + (f" HTTP {status}" if status is not None else "")
+    return f"{head}: {message}" if message else head
+
+
 def _real_usage(raw: object, fallback_in: int, fallback_out: int) -> TokenUsage:
     """Token counts the provider reported (``usage_metadata``), else the rough estimate."""
     meta = getattr(raw, "usage_metadata", None) or {}
@@ -140,9 +174,12 @@ async def call_structured(
         )
 
     last_error: Exception | None = None
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    invalid_attempts = 0
+    method_index = 0
+    while True:
+        method = STRUCTURED_METHODS[method_index]
         try:
-            runnable = get_llm().with_structured_output(schema, include_raw=True)
+            runnable = get_llm().with_structured_output(schema, include_raw=True, method=method)
             result = await runnable.ainvoke(
                 [("system", system), ("human", user)],
             )
@@ -159,12 +196,31 @@ async def call_structured(
             )
         except (ValidationError, ValueError) as exc:
             last_error = exc
-            logger.warning("structured output invalid (%s, attempt %d)", agent, attempt)
+            invalid_attempts += 1
+            logger.warning(
+                "structured output invalid (%s, method %s, attempt %d)",
+                agent,
+                method,
+                invalid_attempts,
+            )
+            if invalid_attempts >= MAX_ATTEMPTS:
+                raise LLMError(
+                    f"{agent}: no valid structured output after {MAX_ATTEMPTS} attempts"
+                ) from last_error
         except LLMError:
             raise
         except Exception as exc:
-            raise LLMError(f"{agent}: {type(exc).__name__}") from exc
-    raise LLMError(f"{agent}: no valid structured output after {MAX_ATTEMPTS} attempts") from last_error
+            detail = provider_error_detail(exc)
+            if method_index + 1 < len(STRUCTURED_METHODS):
+                method_index += 1
+                logger.warning(
+                    "structured call failed (%s, method %s); retrying with %s",
+                    detail,
+                    method,
+                    STRUCTURED_METHODS[method_index],
+                )
+                continue
+            raise LLMError(f"{agent}: {detail}") from exc
 
 
 def _usage(input_tokens: int, output_tokens: int) -> TokenUsage:

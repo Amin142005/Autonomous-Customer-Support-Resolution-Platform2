@@ -76,9 +76,11 @@ class _FakeRunnable:
 class _FakeModel:
     def __init__(self, result):
         self.result = result
+        self.methods: list[str] = []
 
-    def with_structured_output(self, _schema, include_raw=False):
+    def with_structured_output(self, _schema, include_raw=False, method="json_schema"):
         assert include_raw
+        self.methods.append(method)
         return _FakeRunnable(self.result)
 
 
