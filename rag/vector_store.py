@@ -26,6 +26,7 @@ __all__ = [
     "get_embeddings",
     "get_vector_store",
     "reset_vector_store",
+    "size_mismatch_message",
 ]
 
 
@@ -55,6 +56,15 @@ class VectorStoreService(Protocol):
     async def list_chunks(self, category: str | None = None) -> list[Chunk]:
         """Every stored chunk. Keyword search builds its index from this."""
         ...
+
+
+def size_mismatch_message(collection: str, existing: int, wanted: int) -> str:
+    """What to tell the operator when a collection was built by a different embedding model."""
+    return (
+        f"Qdrant collection {collection!r} holds {existing}-dimensional vectors but the embedding "
+        f"model now returns {wanted}. Delete the collection (or set a new QDRANT_COLLECTION name), "
+        "then reindex: POST /api/v1/knowledge/reindex"
+    )
 
 
 def _dot(a: Sequence[float], b: Sequence[float]) -> float:
@@ -152,11 +162,7 @@ class QdrantVectorStore:
             if existing is None and isinstance(vectors, dict):  # named vectors
                 existing = next(iter(vectors.values())).size
             if existing is not None and int(existing) != size:
-                raise RuntimeError(
-                    f"Qdrant collection {self.collection!r} holds {existing}-dimensional vectors "
-                    f"but the embedding model now returns {size}. Delete the collection (or set a "
-                    "new QDRANT_COLLECTION name), then reindex: POST /api/v1/knowledge/reindex"
-                )
+                raise RuntimeError(size_mismatch_message(self.collection, int(existing), size))
         self._ready = True
 
     @staticmethod
