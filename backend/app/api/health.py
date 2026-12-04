@@ -1,7 +1,7 @@
 """Unprefixed health probes.
 
 ``/health`` and ``/health/live`` do not call readiness or any other dependency.
-``/health/ready`` reports configuration only until the data clients exist.
+``/health/ready`` probes the database and reports the other backends from configuration.
 """
 
 from fastapi import APIRouter, Response, status
@@ -36,8 +36,8 @@ def live() -> LiveResponse:
     response_model_exclude_none=True,
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadyResponse}},
 )
-def ready(response: Response) -> ReadyResponse:
-    body = readiness()
+async def ready(response: Response) -> ReadyResponse:
+    body = await readiness()
     if body.status != "ready":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return body

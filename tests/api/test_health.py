@@ -111,7 +111,7 @@ def test_ready_is_ready_for_offline_backends(offline_env):
     assert all(check == {"status": "ok"} for check in body["checks"].values())
 
 
-def test_ready_is_degraded_without_leaking_secrets():
+async def test_ready_is_degraded_without_leaking_secrets():
     secret_url = "postgresql+asyncpg://user:s3cret-pass@localhost:5432/support"
     secret_redis = "redis://:redis-pass@localhost:6379/0"
     secret_key = "sk-live-health-probe"
@@ -125,7 +125,7 @@ def test_ready_is_degraded_without_leaking_secrets():
         llm_model="gpt-4o-mini",
         llm_api_key=secret_key,
     )
-    body = readiness(settings).model_dump()
+    body = (await readiness(settings)).model_dump()
     encoded = json.dumps(body)
     assert body["status"] == "degraded"
     assert {name: check["status"] for name, check in body["checks"].items()} == {

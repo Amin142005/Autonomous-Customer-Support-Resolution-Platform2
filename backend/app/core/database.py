@@ -1,7 +1,10 @@
-"""Async SQLAlchemy engine and sessions (SQLite for the demo, Postgres in the cloud).
+"""Async SQLAlchemy engine and sessions (SQLite for the demo, Postgres for a real database).
 
 Engines are cached per ``DATABASE_URL`` and disposed at shutdown. Repositories receive an
 ``AsyncSession``; they never open one themselves.
+
+A Postgres URL written the plain way (``postgresql://``) is rewritten to the async driver
+(``postgresql+asyncpg://``), so the same string works here, in ``psql`` and in the deployment docs.
 """
 
 from collections.abc import AsyncIterator
@@ -28,6 +31,20 @@ def database_configured() -> bool:
     return bool(get_settings().database_url.strip())
 
 
+def normalize_database_url(url: str) -> str:
+    """Rewrite a plain ``postgres://`` URL to the asyncpg driver. Anything else is returned as is.
+
+    Done on the text, not through ``make_url``: SQLAlchemy has no ``postgres`` dialect entry, so
+    asking it about that spelling raises before the driver is ever chosen.
+    """
+    stripped = url.strip()
+    lowered = stripped.lower()
+    for prefix in ("postgres://", "postgresql://"):
+        if lowered.startswith(prefix):
+            return "postgresql+asyncpg://" + stripped[len(prefix) :]
+    return stripped
+
+
 def enable_sqlite_foreign_keys(engine: AsyncEngine) -> None:
     """SQLite ignores foreign keys unless asked; turn them on so it behaves like Postgres."""
     if engine.dialect.name != "sqlite":
@@ -40,11 +57,15 @@ def enable_sqlite_foreign_keys(engine: AsyncEngine) -> None:
         cursor.close()
 
 
-def get_engine() -> AsyncEngine:
-    url = get_settings().database_url.strip()
+def get_engine(url: str | None = None) -> AsyncEngine:
+    """The engine for ``url`` (default: ``DATABASE_URL``), cached per URL."""
+    url = normalize_database_url(url if url is not None else get_settings().database_url)
     engine = _engines.get(url)
     if engine is None:
-        engine = create_async_engine(url, future=True)
+        # A remote database can drop an idle connection; pre-ping replaces it instead of failing
+        # the first request after a pause. SQLite has nothing to ping.
+        remote = make_url(url).get_backend_name() != "sqlite"
+        engine = create_async_engine(url, future=True, pool_pre_ping=remote)
         enable_sqlite_foreign_keys(engine)
         _engines[url] = engine
     return engine
@@ -79,7 +100,12 @@ def _ensure_sqlite_directory(url: str) -> None:
 
 
 async def create_tables() -> None:
-    """Create any missing tables. Intended for the SQLite demo; Postgres uses ``database/``."""
+    """Create any missing tables.
+
+    The models are portable, so this works on SQLite and on Postgres. ``database/schema.sql``
+    stays the authority for a real deployment: it adds the ``updated_at`` triggers and the row
+    level security policies that ``create_all`` does not know about.
+    """
     from app.models import entities  # noqa: F401  (registers tables on the metadata)
     from app.models.base import Base
 

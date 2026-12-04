@@ -214,7 +214,7 @@ Copy `.env.example` to `.env`. Never commit `.env`. `get_settings()` is cached, 
 |---|---|
 | `DEMO_MODE`, `ENVIRONMENT`, `CORS_ORIGINS` | Runtime mode and allowed origins |
 | `JWT_SECRET`, `SUPABASE_JWT_SECRET` | Token signing; Supabase secret wins when set |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/support.db` or `postgresql+asyncpg://…` |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/support.db` or `postgresql+asyncpg://…` (plain `postgresql://` also works; see `docs/DATABASE.md`) |
 | `CHECKPOINT_DB_PATH` | `./data/checkpoints.db`, or `:memory:` for tests |
 | `REDIS_URL`, `USE_FAKE_REDIS` | Empty URL means fakeredis |
 | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `OPENAI_BASE_URL` | `fake` is the default. `OPENAI_BASE_URL` (optional, `openai` provider only) points at any OpenAI-compatible endpoint such as OpenRouter or Groq |
