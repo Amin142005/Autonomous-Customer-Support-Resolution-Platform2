@@ -39,6 +39,126 @@ WITHHELD_REPLY = (
     "[Reply withheld: the draft failed output validation. A person must write this reply.]"
 )
 
+#: Wording that marks a playbook step as work for the support team rather than something the
+#: customer can do. The customer reply is the text the customer reads unchanged, so these steps
+#: never go into it: no approvals, no refunds we process, no escalation or hand-over to a team.
+STAFF_ONLY_STEP_MARKERS = (
+    "approv",  # "Submit any refund for human approval"
+    "escalat",
+    "refund",
+    "hand over",
+    "hand off",
+    "route to",
+    "assign",
+    "on-call",
+    "confirm the outcome",
+    "notify the customer",
+    "share the incident status",
+    "update the customer",
+    "internal",
+    "log the request",
+    "\u062a\u0635\u0639\u064a\u062f",  # escalation
+    "\u0645\u0648\u0627\u0641\u0642\u0629",  # approval
+    "\u0627\u0633\u062a\u0631\u062f\u0627\u062f",  # refund
+    "\u0627\u0644\u0642\u0633\u0645 \u0627\u0644\u0645\u0627\u0644\u064a",  # finance department
+    "\u0641\u0631\u064a\u0642",  # "team", i.e. a hand-over
+)
+
+
+def _is_staff_step(step: str) -> bool:
+    lowered = step.lower()
+    return any(marker in lowered for marker in STAFF_ONLY_STEP_MARKERS)
+
+
+def customer_safe_steps(steps: Iterable[str]) -> list[str]:
+    """The diagnosis steps a customer can carry out themselves.
+
+    The troubleshooting playbook is written for the support team ("Submit any refund for human
+    approval", "Hand over to the security team"). ``_ground_response`` appends the steps the model
+    left out, so the list is filtered before it reaches the customer reply.
+    """
+    return [step for step in steps if not _is_staff_step(step)]
+
+
+#: The customer reply is a message, not an article. These caps are applied to the text that is
+#: actually sent, so a model that pastes the knowledge base cannot reach the customer with it.
+MAX_REPLY_STEPS = 3
+MAX_REPLY_CHARS = 800
+LIST_LINE = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+")
+SENTENCE_END = re.compile(r"[.!?\u061f\u06d4](?=\s|$)")
+
+
+def count_list_lines(text: str) -> int:
+    """How many bullet or numbered lines the reply already has."""
+    return sum(1 for line in text.splitlines() if LIST_LINE.match(line))
+
+
+def cap_steps(text: str, max_steps: int = MAX_REPLY_STEPS) -> str:
+    """Keep at most ``max_steps`` bullet or numbered lines; later list lines are dropped."""
+    kept: list[str] = []
+    seen = 0
+    for line in text.splitlines():
+        if LIST_LINE.match(line):
+            seen += 1
+            if seen > max_steps:
+                continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def _is_list_block(block: str) -> bool:
+    return any(LIST_LINE.match(line) for line in block.splitlines())
+
+
+def _cut_at_sentence(text: str, limit: int) -> str:
+    window = text[:limit]
+    ends = [match.end() for match in SENTENCE_END.finditer(window)]
+    if ends:
+        return window[: ends[-1]].rstrip()
+    return window.rsplit(" ", 1)[0].rstrip() or window.rstrip()
+
+
+def shorten_reply(
+    text: str, *, max_steps: int = MAX_REPLY_STEPS, max_chars: int = MAX_REPLY_CHARS
+) -> str:
+    """Cut a customer reply down to a short message: at most a few steps, and no pasted article.
+
+    Nothing happens to a reply that is already short, which is the normal case. A long reply keeps
+    its greeting and its steps, and the pasted article is cut at a sentence boundary, so the text
+    never ends mid-word and the steps are never the part that is lost.
+    """
+    trimmed = cap_steps(text, max_steps)
+    if len(trimmed) <= max_chars:
+        return trimmed
+    blocks = [block.strip() for block in trimmed.split("\n\n") if block.strip()]
+    reserved = sum(len(block) + 2 for block in blocks if _is_list_block(block))
+    budget = max(max_chars - reserved, 0)
+    kept: list[str] = []
+    used = 0
+    prose_done = False
+    for block in blocks:
+        if _is_list_block(block):
+            kept.append(block)
+            continue
+        if prose_done:
+            continue
+        room = budget - used
+        if room <= 0:
+            prose_done = True
+            continue
+        if len(block) <= room:
+            kept.append(block)
+            used += len(block) + 2
+            continue
+        cut = _cut_at_sentence(block, room)
+        if cut:
+            kept.append(cut)
+        prose_done = True
+    body = "\n\n".join(kept)
+    if len(body) > max_chars:
+        body = _cut_at_sentence(body, max_chars)
+    return body
+
 
 def plan_actions(
     *,
@@ -116,14 +236,20 @@ def plan_actions(
 
 
 def _ground_response(reply: str, steps: Iterable[str]) -> str:
-    """Every troubleshooting step must appear in the reply; append any the model left out.
+    """Every step given here must appear in the reply; append any the model left out.
 
-    The heading follows the reply's language, so an Arabic reply does not end with an English
-    "Steps to try:" label.
+    Callers pass ``customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]``: this text goes to the
+    customer, so a step that only the support team can carry out must not be added back in, and
+    the list stays short. The heading follows the reply's language, so an Arabic reply does not
+    end with an English "Steps to try:" label.
     """
     missing = [s for s in steps if s.lower() not in reply.lower()]
     if not missing:
         return reply
+    room = MAX_REPLY_STEPS - count_list_lines(reply)
+    if room <= 0:  # the reply already carries a full list; nothing is added
+        return reply
+    missing = missing[:room]
     heading = STEP_HEADING_ARABIC if has_arabic(reply) else STEP_HEADING_ENGLISH
     extra = "\n".join(f"- {s}" for s in missing)
     return f"{reply.rstrip()}\n\n{heading}\n{extra}"
@@ -178,14 +304,15 @@ class ResolutionAgent:
                 lines.append(
                     "Because of what you describe, we have passed this to a specialist team who will contact you."
                 )
-            lines += ["", "Here is what we suggest:", *diagnosis.numbered()]
+            steps = customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]
+            if steps:
+                numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
+                lines += ["", "Here is what we suggest:", *numbered]
             if refund:
                 lines.append(
                     f"We have asked our billing team to review a refund of {refund.args['amount']:.2f} "
                     "for the unused seats. A team member will confirm once it is approved."
                 )
-            if titles:
-                lines += ["", "More detail: " + "; ".join(titles) + "."]
             lines += ["", "Best regards,", "CloudDesk Support"]
             notes = [f"Category {classification.category.value}, severity {severity.value}."]
             if injected:
@@ -212,7 +339,8 @@ class ResolutionAgent:
             agent="resolution",
         )
         draft = result.output
-        reply = _ground_response(draft.customer_reply, diagnosis.steps)
+        intended = customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]
+        reply = shorten_reply(_ground_response(draft.customer_reply, intended))
 
         validation = validate_customer_output(
             reply,

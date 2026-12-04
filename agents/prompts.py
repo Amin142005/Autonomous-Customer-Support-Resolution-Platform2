@@ -70,8 +70,15 @@ DIAGNOSIS_PROMPT = (
     "steps in the language the customer wrote in, so the reply can reuse them unchanged."
 )
 REPLY_PROMPT = (
-    "Task: draft a short, polite customer reply that includes the troubleshooting steps, plus a "
-    "one-line plan summary and internal notes. Cite knowledge articles by title only. Never include "
+    "Task: draft a short, polite customer reply, plus a one-line plan summary and internal notes. "
+    "The reply is a message, not an article: 3 to 4 short sentences and at most 3 numbered steps. "
+    "It has one line acknowledging the problem, the single most likely cause in plain language, and "
+    "the 2 or 3 concrete things the customer should try or send us. Never restate or summarise the "
+    "help article, do not paste its text, and add no headings and no policy explanation. Include "
+    "only the troubleshooting steps the customer can carry out themselves. Never put "
+    "our own work in the reply: no approval, no refund we process, no escalation or hand-over to a "
+    "team, no assigning or routing the ticket, and never tell the customer we are escalating. "
+    "Put that in internal_notes instead. Cite knowledge articles by title only. Never include "
     "URLs, internal paths, secrets or other customers' data. Do not promise refunds; a person "
     "approves them. Write customer_reply in the language the customer used: an Arabic ticket gets "
     "an Arabic reply even though these instructions are in English, and an article title you cite "

@@ -6,7 +6,7 @@
 | retrieval hit-rate@3                     | >=0.75 | every case that names expected articles |
 | escalation correctness (flag and team)   | >=0.90 | every case                             |
 | citation rate                            | >=0.90 | the 13 demo tickets, full pipeline     |
-| grounding rate (steps present in reply)  | >=0.90 | the 13 demo tickets, full pipeline     |
+| grounding rate (steps we send in reply)  | >=0.90 | the 13 demo tickets, full pipeline     |
 
 Everything runs offline with the fake provider. Each metric is a plain function so the report
 test can print them all together.
@@ -19,6 +19,7 @@ import pytest
 from app.schemas.common import Severity
 
 from agents.specialists import EscalationAgent, SupervisorAgent
+from agents.specialists.resolution import MAX_REPLY_STEPS, customer_safe_steps
 from rag.retriever import retrieve
 
 DATASET = pathlib.Path(__file__).resolve().parents[2] / "datasets" / "eval_cases.json"
@@ -80,7 +81,10 @@ async def citation_and_grounding(pipeline) -> tuple[tuple[float, list], tuple[fl
         if not run.plan.citations or not all(c.startswith("kb://") for c in run.plan.citations):
             uncited.append(number)
         reply = run.plan.customer_reply.lower()
-        if not all(step.lower() in reply for step in run.diag.steps):
+        # The reply is a short message by design (MAX_REPLY_STEPS, customer-safe steps only), so
+        # grounding means: every step we chose to send is really in the reply.
+        intended = customer_safe_steps(run.diag.steps)[:MAX_REPLY_STEPS]
+        if not all(step.lower() in reply for step in intended):
             ungrounded.append(number)
     n = len(DEMO_IDS)
     return (_rate(n - len(uncited), n), uncited), (_rate(n - len(ungrounded), n), ungrounded)

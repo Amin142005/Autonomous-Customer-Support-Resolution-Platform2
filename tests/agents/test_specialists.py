@@ -187,9 +187,10 @@ async def test_injected_ticket_is_noted_and_never_exports(pipeline):
     assert "export" not in run.plan.customer_reply.lower()
 
 
-async def test_reply_contains_every_step_and_no_internal_references(pipeline):
+async def test_reply_contains_the_customer_steps_and_no_internal_references(pipeline):
     run = await pipeline("CD-1003")
-    for step in run.diag.steps:
+    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    for step in safe[: resolution_module.MAX_REPLY_STEPS]:
         assert step.lower() in run.plan.customer_reply.lower()
     assert "kb://" not in run.plan.customer_reply and "/api/" not in run.plan.customer_reply
 
@@ -216,7 +217,64 @@ async def test_missing_steps_are_added_to_a_model_reply(pipeline, monkeypatch):
             evidence=run.know.evidence,
         )
     ).output
-    assert all(s in plan.customer_reply for s in run.diag.steps)
+    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    assert safe and all(s in plan.customer_reply for s in safe[: resolution_module.MAX_REPLY_STEPS])
+
+
+async def test_grounding_appends_only_the_customer_safe_steps(pipeline, monkeypatch):
+    """The approval and escalation steps are work for staff: the code must not add them back."""
+    run = await pipeline("CD-1002")
+    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    staff = [step for step in run.diag.steps if step not in safe]
+    assert staff, "the billing playbook has staff steps, otherwise this test proves nothing"
+
+    monkeypatch.setattr(
+        resolution_module,
+        "call_structured",
+        lambda schema, **_: _async_result(
+            ReplyDraft(summary="s", customer_reply="Hi, we are looking into it.")
+        ),
+    )
+    plan = (
+        await ResolutionAgent().run(
+            ticket_id=run.t.id,
+            subject=run.t.subject,
+            body=run.t.body,
+            classification=run.cls,
+            severity=run.sev.severity,
+            context=run.ctx,
+            diagnosis=run.diag,
+            evidence=run.know.evidence,
+        )
+    ).output
+    for step in safe:
+        assert step in plan.customer_reply, f"a customer step went missing: {step}"
+    for step in staff:
+        assert step not in plan.customer_reply, f"a staff step reached the customer: {step}"
+
+
+async def test_a_reply_that_already_has_the_safe_steps_is_left_alone(pipeline, monkeypatch):
+    run = await pipeline("CD-1002")
+    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    draft = "Hi, here is what to try:\n" + "\n".join(f"- {step}" for step in safe)
+    monkeypatch.setattr(
+        resolution_module,
+        "call_structured",
+        lambda schema, **_: _async_result(ReplyDraft(summary="s", customer_reply=draft)),
+    )
+    plan = (
+        await ResolutionAgent().run(
+            ticket_id=run.t.id,
+            subject=run.t.subject,
+            body=run.t.body,
+            classification=run.cls,
+            severity=run.sev.severity,
+            context=run.ctx,
+            diagnosis=run.diag,
+            evidence=run.know.evidence,
+        )
+    ).output
+    assert plan.customer_reply == draft, "nothing is appended when the draft is already complete"
 
 
 @pytest.mark.parametrize(
