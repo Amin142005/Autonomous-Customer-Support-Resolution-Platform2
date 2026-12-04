@@ -61,6 +61,20 @@ Notes that matter:
 
   or check <https://ai.google.dev/gemini-api/docs/embeddings> for the current id.
 
+## The free tier: 100 requests a minute, and the disk cache
+
+Google's free tier allows about 100 embedding requests a minute, and one batch is one request, so a
+knowledge base bigger than that hits `429 RESOURCE_EXHAUSTED` partway through the index. The client
+does not give up on that: it waits the time the provider asks for (`Please retry in 54.1s`), capped
+at `MAX_RETRY_WAIT_SECONDS` (120 s), and sends the same batch again, up to `MAX_ATTEMPTS` (4). The
+log line says `waiting 54s for the free-tier limit before retrying a batch of 48`.
+
+Vectors are also kept on disk (`EMBEDDING_CACHE_PATH`, default `data/embedding_cache.jsonl`), keyed
+by model, requested size and the text itself. The in-memory store starts empty on every boot, so
+without the cache each restart re-embeds the whole knowledge base and spends the quota again; with
+it, the first boot pays once and later boots read the file. The file is append-only JSON lines, one
+per text, and deleting it is safe: the next boot simply embeds everything again.
+
 ## Other endpoints
 
 OpenAI itself: `EMBEDDING_MODEL=text-embedding-3-small` (1536 values, `EMBEDDING_OUTPUT_DIMENSIONS`

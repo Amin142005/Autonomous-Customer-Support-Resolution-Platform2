@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     # the vectors. Google returns unnormalised vectors below 3072 with gemini-embedding-001, so
     # leave this at 0 unless you have checked the model's normalisation rules.
     embedding_output_dimensions: int = 0
+    # Vectors kept on disk between runs, keyed by model and text, so a restart does not spend the
+    # provider's quota again. The in-memory store is rebuilt on every boot; this makes it instant.
+    # Empty disables the cache.
+    embedding_cache_path: str = "data/embedding_cache.jsonl"
 
     vector_store: Literal["memory", "qdrant"] = "memory"
     qdrant_url: str = ""

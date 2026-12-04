@@ -5,9 +5,15 @@ talks to an OpenAI-compatible ``/embeddings`` endpoint, the same base URL the ch
 The store asks for vectors through the async methods, so a real provider never blocks the loop.
 """
 
+import asyncio
 import hashlib
+import json
+import logging
 import math
+import os
+import re
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, Protocol
 
 from pydantic import SecretStr
@@ -18,6 +24,39 @@ DEFAULT_DIMENSIONS = 384
 # set is sent in slices. 64 leaves room under the limit and keeps a retry cheap.
 MAX_BATCH_SIZE = 100
 DEFAULT_BATCH_SIZE = 64
+# Google's free tier allows 100 embedding requests per minute per project, and one batch is one
+# request, so a knowledge base larger than that waits for the window instead of failing the boot.
+# The provider says how long to wait ("Please retry in 54.1s"); that number is used when present.
+DEFAULT_RETRY_WAIT_SECONDS = 60.0
+MAX_RETRY_WAIT_SECONDS = 120.0
+MAX_ATTEMPTS = 4
+RETRY_HINT = re.compile(r"retry in (\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
+
+logger = logging.getLogger("rag.embeddings")
+
+
+async def _sleep(seconds: float) -> None:
+    """Waits between attempts. A test replaces this so no real time is spent."""
+    await asyncio.sleep(seconds)
+
+
+def is_rate_limit(error: BaseException) -> bool:
+    """True for a provider "slow down" answer: HTTP 429, or the text the client wraps it in."""
+    if getattr(error, "status_code", None) == 429:
+        return True
+    if "ratelimit" in type(error).__name__.lower():
+        return True
+    text = str(error).lower()
+    return "429" in text or "rate limit" in text or "resource_exhausted" in text
+
+
+def retry_wait_seconds(error: BaseException, attempt: int) -> float:
+    """How long to wait before trying the same batch again: the provider's hint, or a default."""
+    match = RETRY_HINT.search(str(error))
+    wait = float(match.group(1)) if match else DEFAULT_RETRY_WAIT_SECONDS * attempt
+    return min(max(wait, 1.0), MAX_RETRY_WAIT_SECONDS)
+
+
 FAKE_PROVIDER = "fake"
 OPENAI_PROVIDER = "openai"
 PROVIDERS = (FAKE_PROVIDER, OPENAI_PROVIDER)
@@ -72,6 +111,76 @@ class FakeEmbeddings:
         return self.dimensions
 
 
+class EmbeddingCache:
+    """Vectors kept on disk, keyed by model, requested size and text.
+
+    The in-memory store starts empty on every boot, so the knowledge base is re-embedded each time
+    and a free-tier key pays for it again. One JSON line per text is append-only, so an interrupted
+    run cannot corrupt earlier entries and the file stays easy to inspect or delete.
+    """
+
+    def __init__(self, path: str | os.PathLike[str] | None, *, model: str, dimensions: int = 0) -> None:
+        self.path = Path(path) if path else None
+        self.model = model
+        self.dimensions = dimensions
+        self.hits = 0
+        self.misses = 0
+        self._vectors: dict[str, list[float]] = {}
+        self._loaded = False
+
+    @property
+    def enabled(self) -> bool:
+        return self.path is not None
+
+    def _key(self, text: str) -> str:
+        raw = f"{self.model}\x00{self.dimensions}\x00{text}".encode()
+        return hashlib.sha256(raw).hexdigest()
+
+    def _load(self) -> None:
+        if self._loaded or self.path is None:
+            return
+        self._loaded = True
+        try:
+            with self.path.open("r", encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        row = json.loads(line)
+                        self._vectors[str(row["k"])] = list(row["v"])
+                    except (ValueError, KeyError, TypeError):
+                        continue  # a half-written line from an interrupted run
+        except FileNotFoundError:
+            return
+        except OSError:
+            logger.warning("embedding cache unreadable at %s; continuing without it", self.path)
+
+    def get(self, text: str) -> list[float] | None:
+        if self.path is None:
+            return None
+        self._load()
+        vector = self._vectors.get(self._key(text))
+        if vector is None:
+            self.misses += 1
+        else:
+            self.hits += 1
+        return vector
+
+    def put(self, text: str, vector: Sequence[float]) -> None:
+        if self.path is None:
+            return
+        self._load()
+        key = self._key(text)
+        self._vectors[key] = list(vector)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"k": key, "v": list(vector)}) + "\n")
+        except OSError:
+            logger.warning("could not write the embedding cache at %s", self.path)
+
+
 class OpenAICompatibleEmbeddings:
     """A real embedding model behind an OpenAI-compatible ``/embeddings`` endpoint.
 
@@ -93,6 +202,7 @@ class OpenAICompatibleEmbeddings:
         output_dimensions: int = 0,
         timeout: float = 30.0,
         batch_size: int = DEFAULT_BATCH_SIZE,
+        cache_path: str | os.PathLike[str] | None = "",
     ) -> None:
         if not model:
             raise ValueError(
@@ -112,6 +222,9 @@ class OpenAICompatibleEmbeddings:
             "model": model,
             "api_key": SecretStr(api_key),
             "timeout": timeout,
+            # The retry loop below is the only retry: the client's own backoff would wait a time we
+            # cannot see and hide how long the provider asked for.
+            "max_retries": 0,
             # LangChain tokenises for OpenAI and sends token ids by default. Third-party
             # OpenAI-compatible endpoints expect raw strings, so that step is turned off.
             "check_embedding_ctx_length": False,
@@ -124,6 +237,7 @@ class OpenAICompatibleEmbeddings:
         self.base_url = base_url
         self.requested_dimensions = output_dimensions
         self.batch_size = max(1, min(int(batch_size), MAX_BATCH_SIZE))
+        self.cache = EmbeddingCache(cache_path, model=model, dimensions=output_dimensions)
         self._client = OpenAIEmbeddings(**options)
         self._dimensions: int | None = output_dimensions or None
 
@@ -155,20 +269,49 @@ class OpenAICompatibleEmbeddings:
         return asyncio.run(self.aembed_documents(texts))
 
     async def aembed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed in batches: one request per ``batch_size`` inputs, in the order given."""
+        """Embed in batches of ``batch_size``, reusing anything already in the cache."""
         items = list(texts)
         if not items:
             return []
-        vectors: list[list[float]] = []
-        for start in range(0, len(items), self.batch_size):
-            vectors.extend(await self._client.aembed_documents(items[start : start + self.batch_size]))
-        self._remember(vectors)
-        return vectors
+        vectors: list[list[float] | None] = [self.cache.get(text) for text in items]
+        pending = [(index, text) for index, text in enumerate(items) if vectors[index] is None]
+        if self.cache.enabled:
+            logger.info(
+                "embedding cache: %d hit(s), %d miss(es)", self.cache.hits, self.cache.misses
+            )
+        for start in range(0, len(pending), self.batch_size):
+            batch = pending[start : start + self.batch_size]
+            embedded = await self._embed_batch([text for _, text in batch])
+            for (index, text), vector in zip(batch, embedded, strict=True):
+                vectors[index] = vector
+                self.cache.put(text, vector)
+        done = [vector for vector in vectors if vector is not None]
+        self._remember(done)
+        return done
+
+    async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        """One request, retried while the provider says the free-tier window is full."""
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                return await self._client.aembed_documents(texts)
+            except Exception as exc:  # the retry decision needs the error itself
+                if attempt == MAX_ATTEMPTS or not is_rate_limit(exc):
+                    raise
+                wait = retry_wait_seconds(exc, attempt)
+                logger.warning(
+                    "waiting %.0fs for the free-tier limit before retrying a batch of %d "
+                    "(attempt %d of %d)",
+                    wait,
+                    len(texts),
+                    attempt,
+                    MAX_ATTEMPTS,
+                )
+                await _sleep(wait)
+        raise RuntimeError("unreachable: the loop returns or raises")  # pragma: no cover
 
     async def aembed_query(self, text: str) -> list[float]:
-        vector = await self._client.aembed_query(text)
-        self._remember([vector])
-        return vector
+        vectors = await self.aembed_documents([text])
+        return vectors[0]
 
     async def get_dimensions(self) -> int:
         if self._dimensions is None:
@@ -184,6 +327,7 @@ def get_embeddings(
     base_url: str | None = None,
     api_key: str | None = None,
     output_dimensions: int | None = None,
+    cache_path: str | None = None,
 ) -> Embeddings:
     """The embeddings for the configured provider. ``fake`` needs nothing; ``openai`` needs a key."""
     from app.core.config import get_settings
@@ -204,6 +348,7 @@ def get_embeddings(
                 if output_dimensions is not None
                 else settings.embedding_output_dimensions
             ),
+            cache_path=cache_path if cache_path is not None else settings.embedding_cache_path,
         )
 
     raise ValueError(

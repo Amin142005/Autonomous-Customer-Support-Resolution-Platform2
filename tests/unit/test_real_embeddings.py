@@ -271,6 +271,7 @@ async def test_vector_store_is_built_from_the_configured_provider(monkeypatch):
         monkeypatch.setenv("EMBEDDING_MODEL", "gemini-embedding-2")
         monkeypatch.setenv("EMBEDDING_API_KEY", "stub-key")
         monkeypatch.setenv("EMBEDDING_BASE_URL", stub.base_url)
+        monkeypatch.setenv("EMBEDDING_CACHE_PATH", "")
         get_settings.cache_clear()
         reset_vector_store()
 
