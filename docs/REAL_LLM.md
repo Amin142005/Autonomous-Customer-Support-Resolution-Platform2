@@ -24,9 +24,15 @@ lines. The ids were current in December 2026; free tiers and model ids drift, so
 |---|---|---|---|
 | `LLM_PROVIDER` | `openai` | `openai` | `openai` |
 | `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `https://api.groq.com/openai/v1` | `https://openrouter.ai/api/v1` |
-| `LLM_MODEL` | `gemini-3.8-flash` | `openai/gpt-oss-20b` | `google/gemma-4-31b-it:free` |
+| `LLM_MODEL` | `gemini-4-hydrogen` | `openai/gpt-oss-20b` | `google/gemma-4-31b-it:free` |
 | `LLM_API_KEY` | `AIza...` | `gsk_...` | `sk-or-...` |
 | package | `uv sync --extra openai` | `uv sync --extra openai` | `uv sync --extra openai` |
+
+If a call fails with "model not found", the id moved. List what your key can use and copy one:
+
+```bash
+uv run python scripts/check_llm.py --models
+```
 
 Free tiers are rate limited (Groq counts requests per minute and per day per model; OpenRouter's
 `:free` models allow 20 requests a minute and 50 a day without credits). One workflow run makes
@@ -50,5 +56,5 @@ error it prints.
 - Refunds and account changes still pause for human approval (`APPROVAL_REQUIRED_FOR_REFUNDS`),
   and the auto-send from step 3 still only sends replies that passed the risk gate.
 - Costs: a demo run is six small calls per ticket. Keep the model small
-  (`gemini-3.8-flash`, `openai/gpt-oss-20b`) for the graduation demo, and watch the token
+  (`gemini-4-hydrogen`, `openai/gpt-oss-20b`) for the graduation demo, and watch the token
   counts the workflow panel already shows.

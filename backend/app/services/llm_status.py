@@ -9,6 +9,7 @@ use a real model on its next run.
 from __future__ import annotations
 
 import importlib.util
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -25,7 +26,7 @@ RECIPES: dict[str, dict[str, str]] = {
     "google": {
         "LLM_PROVIDER": "openai",
         "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "LLM_MODEL": "gemini-3.8-flash",
+        "LLM_MODEL": "gemini-4-hydrogen",
         "LLM_API_KEY": "AIza... from aistudio.google.com/apikey",
         "extra": "uv sync --extra openai",
     },
@@ -44,6 +45,32 @@ RECIPES: dict[str, dict[str, str]] = {
         "extra": "uv sync --extra openai",
     },
 }
+
+
+def model_ids(listing: Any) -> list[str]:
+    """The ids from an OpenAI-style ``GET /models`` body, sorted, ignoring malformed rows."""
+    data = listing.get("data") if isinstance(listing, dict) else None
+    ids = []
+    for row in data or []:
+        value = row.get("id") if isinstance(row, dict) else None
+        if isinstance(value, str) and value:
+            ids.append(value)
+    return sorted(ids)
+
+
+def model_hint(ids: list[str], wanted: str) -> str:
+    """What to try instead when ``wanted`` is not one of ``ids``. Empty when it is available."""
+    if not wanted or wanted in ids:
+        return ""
+    words = {part for part in re.split(r"[-/.:]", wanted) if len(part) > 2}
+    ranked = sorted(
+        ((len(words & set(re.split(r"[-/.:]", model))), model) for model in ids),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    close = [model for score, model in ranked if score > 0][:5]
+    if close:
+        return "closest available: " + ", ".join(close)
+    return "no similar id here; pick one from the list above"
 
 
 class ProbeReply(BaseModel):

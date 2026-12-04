@@ -49,8 +49,14 @@ Notes that matter:
 - `text-embedding-004` is retired; do not use it.
 - Free-tier quotas change. If a call returns 429, wait or lower `chunk_size` traffic by reindexing
   once rather than on every request.
-- Model ids on free tiers also change. If a call returns 404, check
-  <https://ai.google.dev/gemini-api/docs/embeddings> for the current id and update `EMBEDDING_MODEL`.
+- Model ids on free tiers also change. If a call returns 404, list what your key can use and copy
+  an id that contains `embedding`:
+
+  ```bash
+  uv run python scripts/check_llm.py --models
+  ```
+
+  or check <https://ai.google.dev/gemini-api/docs/embeddings> for the current id.
 
 ## Other endpoints
 

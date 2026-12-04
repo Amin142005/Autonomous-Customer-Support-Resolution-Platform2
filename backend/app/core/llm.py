@@ -78,12 +78,20 @@ def get_llm():
     from langchain.chat_models import init_chat_model
 
     options: dict[str, object] = {}
+    model = settings.llm_model.strip()
+    if model.startswith("models/"):
+        # Google's native model listing returns ids as "models/<id>"; the API wants "<id>".
+        model = model.split("/", 1)[1]
     base_url = settings.openai_base_url.strip()
-    if provider == "openai" and base_url:
-        options["base_url"] = base_url  # any OpenAI-compatible endpoint (OpenRouter, Groq, ...)
+    if provider == "openai":
+        if base_url:
+            options["base_url"] = base_url  # any OpenAI-compatible endpoint (OpenRouter, Groq, ...)
+        # Chat completions is the path every compatible endpoint implements. Newer langchain
+        # versions may otherwise pick the Responses API (/responses), which most of them 404.
+        options["use_responses_api"] = False
     try:
         return init_chat_model(
-            settings.llm_model,
+            model,
             model_provider=provider,
             api_key=key,
             temperature=LLM_TEMPERATURE,
