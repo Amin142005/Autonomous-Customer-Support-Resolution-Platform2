@@ -1,5 +1,5 @@
 ---
-title: Porting a number to NileTel
+title: نقل الرقم لـNileTel (Porting a number to NileTel)
 category: account
 tags: [porting, mnp, number]
 summary: Moving a mobile number from another operator.
@@ -16,3 +16,11 @@ Bring the national ID to a branch or order online. The old SIM stops working onc
 
 ## Verification
 The number must have no pending dues with the old operator.
+
+## بالعربي
+
+النقل مجاني وبياخد يوم عمل واحد بعد تسليم الشريحة. الخط لازم يكون شغال ومسجّل باسم العميل عند المشغّل الحالي.
+
+العميل يجيب الرقم القومي لفرع أو يطلب أونلاين. الشريحة القديمة بتقف أول ما النقل يخلص.
+
+لازم ميكونش على الرقم مديونية عند المشغّل القديم.

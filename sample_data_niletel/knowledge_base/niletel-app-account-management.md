@@ -1,5 +1,5 @@
 ---
-title: Managing the account from the app
+title: إدارة الحساب من التطبيق (Managing the account from the app)
 category: account
 tags: [app, account, login]
 summary: What customers can do in the NileTel app.
@@ -16,3 +16,11 @@ Login uses the registered mobile number and an OTP. If the OTP does not arrive, 
 
 ## Verification
 For repeated OTP failures, check the line status and SMS delivery incidents.
+
+## بالعربي
+
+التطبيق بيوري الاستخدام والفواتير والباقات، وبيتعامل مع الدفع والإضافات وتغيير الباقة.
+
+الدخول برقم الموبايل المسجّل وكود OTP. لو الكود ماوصلش، استنى 60 ثانية واطلبه تاني.
+
+لو الـOTP بيفشل باستمرار، راجع حالة الخط وأعطال إرسال الرسائل.

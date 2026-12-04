@@ -1,5 +1,5 @@
 ---
-title: Router restart and setup
+title: ريستارت وإعداد الراوتر (Router restart and setup)
 category: other
 tags: [router, setup, restart]
 summary: Restarting and reconfiguring NileTel routers.
@@ -16,3 +16,11 @@ Guide the restart. For a factory reset, warn that the Wi-Fi name and password re
 
 ## Verification
 After reset, confirm the internet light is green before ending the chat.
+
+## بالعربي
+
+الريستارت بيحل أغلب مشاكل الراوتر: اقفل الكهربا 30 ثانية، شغّلها، واستنى 3 دقايق. الريستارت للمصنع (دبوس 10 ثواني) آخر حل وبيمسح الإعدادات.
+
+امشي مع العميل في الريستارت. لو ريستارت مصنع، حذّره إن اسم الواي فاي وكلمة السر هيرجعوا للاستيكر اللي على الراوتر.
+
+بعد الريستارت، اتأكد إن لمبة النت خضراء قبل ما تقفل المحادثة.

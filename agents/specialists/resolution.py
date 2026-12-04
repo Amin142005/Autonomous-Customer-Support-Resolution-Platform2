@@ -28,6 +28,12 @@ from app.tools import ToolPolicy
 from agents import rules
 from agents.prompts import REPLY_PROMPT, build_system, build_user
 from agents.specialists.base import AgentResult, elapsed_ms
+from rag.text import has_arabic
+
+STEP_HEADING_ENGLISH = "Steps to try:"
+STEP_HEADING_ARABIC = (
+    "\u0627\u0644\u062e\u0637\u0648\u0627\u062a \u0627\u0644\u0645\u0642\u062a\u0631\u062d\u0629:"
+)
 
 WITHHELD_REPLY = (
     "[Reply withheld: the draft failed output validation. A person must write this reply.]"
@@ -110,12 +116,17 @@ def plan_actions(
 
 
 def _ground_response(reply: str, steps: Iterable[str]) -> str:
-    """Every troubleshooting step must appear in the reply; append any the model left out."""
+    """Every troubleshooting step must appear in the reply; append any the model left out.
+
+    The heading follows the reply's language, so an Arabic reply does not end with an English
+    "Steps to try:" label.
+    """
     missing = [s for s in steps if s.lower() not in reply.lower()]
     if not missing:
         return reply
+    heading = STEP_HEADING_ARABIC if has_arabic(reply) else STEP_HEADING_ENGLISH
     extra = "\n".join(f"- {s}" for s in missing)
-    return f"{reply.rstrip()}\n\nSteps to try:\n{extra}"
+    return f"{reply.rstrip()}\n\n{heading}\n{extra}"
 
 
 def _first_name(context: CustomerContext) -> str:
@@ -154,11 +165,19 @@ class ResolutionAgent:
         titles = list(dict.fromkeys(e.title for e in evidence))
 
         def offline() -> ReplyDraft:
-            lines = [f"Hi {_first_name(context)},", "", f"Thanks for getting in touch about: {classification.summary}"]
+            lines = [
+                f"Hi {_first_name(context)},",
+                "",
+                f"Thanks for getting in touch about: {classification.summary}",
+            ]
             if incidents:
-                lines.append(f"We are aware of an active incident ({incidents[0]['title']}) and are working on it.")
+                lines.append(
+                    f"We are aware of an active incident ({incidents[0]['title']}) and are working on it."
+                )
             if policy:
-                lines.append("Because of what you describe, we have passed this to a specialist team who will contact you.")
+                lines.append(
+                    "Because of what you describe, we have passed this to a specialist team who will contact you."
+                )
             lines += ["", "Here is what we suggest:", *diagnosis.numbered()]
             if refund:
                 lines.append(
@@ -170,7 +189,9 @@ class ResolutionAgent:
             lines += ["", "Best regards,", "CloudDesk Support"]
             notes = [f"Category {classification.category.value}, severity {severity.value}."]
             if injected:
-                notes.append("Ticket text contained instruction-like content; treated as data only.")
+                notes.append(
+                    "Ticket text contained instruction-like content; treated as data only."
+                )
             if policy:
                 notes.append(f"Policy escalation: {policy.reason}.")
             return ReplyDraft(

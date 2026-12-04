@@ -1,5 +1,5 @@
 ---
-title: Contract and early termination fee
+title: العقد وغرامة الإلغاء المبكر (Contract and early termination fee)
 category: account
 tags: [contract, etf, termination]
 summary: Early-termination fees on annual contracts.
@@ -16,3 +16,11 @@ State the exact fee for their plan before they decide. The fee is waived for mov
 
 ## Verification
 Check contract type and start date before quoting any fee.
+
+## بالعربي
+
+العقود السنوية فيها غرامة إلغاء مبكر = سعر شهرين من الباقة. الباقات الشهرية مفيش عليها غرامة.
+
+قول للعميل الغرامة بالظبط على باقته قبل ما يقرر. الغرامة بتتشال لو انتقل لمنطقة مافيهاش تغطية أو لو فيه عطل خدمة موثّق.
+
+راجع نوع العقد وتاريخ البداية قبل ما تقول أي رقم.

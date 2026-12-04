@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from rag.text import has_arabic
+
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 150
 
@@ -65,7 +67,11 @@ class Chunk:
 
 
 def slugify(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "section"
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    if slug:
+        return slug
+    # An Arabic heading has no latin letters to slug; name the anchor for it rather than \#section.
+    return "arabic" if has_arabic(text) else "section"
 
 
 def split_sections(body: str, default_heading: str) -> list[tuple[str, str]]:

@@ -1,5 +1,5 @@
 ---
-title: Internet outage first checks
+title: أول خطوات فحص انقطاع النت (Internet outage first checks)
 category: other
 tags: [outage, no-internet, troubleshooting]
 summary: First steps when a customer reports no internet.
@@ -19,3 +19,11 @@ If no area outage: restart the router (30 seconds off), check the LOS/PON lights
 2. Check line status (active/suspended)
 3. Router restart and light check
 4. Book a technician if the line shows a fault
+
+## بالعربي
+
+قبل أي حاجة، بص على لوحة الأعطال لو فيه عطل معروف في المنطقة. لو فيه، بلّغ العميل وادّيه وقت الإصلاح المتوقع.
+
+لو مفيش عطل في المنطقة: اعمل ريستارت للراوتر (30 ثانية مقفول)، وشوف لمبات LOS/PON، واتأكد إن الخط مش موقوف بسبب الفواتير.
+
+الخطوات: راجع الأعطال النشطة في منطقة العميل، راجع حالة الخط (شغال ولا موقوف)، اعمل ريستارت وافحص اللمبات، واحجز فني لو الخط فيه عطل.

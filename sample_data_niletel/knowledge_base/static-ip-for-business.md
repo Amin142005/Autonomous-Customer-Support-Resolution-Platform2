@@ -1,5 +1,5 @@
 ---
-title: Static IP for business
+title: IP ثابت للأعمال (Static IP for business)
 category: other
 tags: [static-ip, business, camera]
 summary: Static IP add-on for business customers.
@@ -16,3 +16,11 @@ The add-on is activated within 24 hours of request and appears on the next invoi
 
 ## Verification
 Confirm the customer is on a business plan; home plans cannot take a static IP.
+
+## بالعربي
+
+الـIP الثابت متاح على باقات الأعمال كإضافة مدفوعة. بيستخدم للكاميرات والسيرفرات والدخول عن بعد.
+
+الإضافة بتتفعّل خلال 24 ساعة من الطلب وبتظهر في الفاتورة الجاية.
+
+اتأكد إن العميل على باقة أعمال؛ باقات البيت مابتاخدش IP ثابت.

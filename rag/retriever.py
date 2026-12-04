@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from rag.chunking import Chunk
-from rag.text import tokenize
+from rag.text import has_arabic, tokenize
 from rag.vector_store import VectorStoreService, get_vector_store
 
 Mode = Literal["hybrid", "semantic", "keyword"]
@@ -164,6 +164,7 @@ async def retrieve(
 
     ``category`` is a hard filter. ``category_hint`` only nudges ranking (the Knowledge Agent
     passes the ticket's classified category). ``reranker`` is the optional LLM rerank hook.
+    When the query is Arabic, the Arabic chunk of an article is preferred over an English one.
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -196,12 +197,35 @@ async def retrieve(
 
     scores = heuristic_rerank(query, reciprocal_rank_fusion(rankings), chunks, category_hint)
 
+    arabic_query = has_arabic(query)
     best: dict[str, tuple[str, float]] = {}  # article id -> (chunk id, score)
     for chunk_id, score in scores.items():
-        article_id = chunks[chunk_id].article_id
-        if article_id not in best or score > best[article_id][1]:
+        chunk = chunks[chunk_id]
+        article_id = chunk.article_id
+        current = best.get(article_id)
+        if current is None:
+            best[article_id] = (chunk_id, score)
+            continue
+        if arabic_query:
+            # An Arabic question should show the Arabic chunk of the article, even when an
+            # English chunk of the same article scored higher.
+            new_is_arabic = has_arabic(chunk.content)
+            current_is_arabic = has_arabic(chunks[current[0]].content)
+            if new_is_arabic != current_is_arabic:
+                if new_is_arabic:
+                    best[article_id] = (chunk_id, score)
+                continue
+        if score > current[1]:
             best[article_id] = (chunk_id, score)
     ordered = sorted(best.values(), key=lambda item: (-item[1], item[0]))
+    if arabic_query:
+        # The fake embeddings score an Arabic query against every chunk, so unrelated articles
+        # surface on a single shared word. Keep the chunks that share as much as the best one does
+        # (two words when two are available, one when only one is), and drop the rest.
+        query_terms = set(tokenize(query))
+        overlap = {cid: len(query_terms & set(tokenize(chunks[cid].text))) for cid, _ in ordered}
+        floor = min(2, max(overlap.values(), default=0))
+        ordered = [(cid, score) for cid, score in ordered if overlap[cid] >= floor]
     results = [_evidence(chunks[cid], score) for cid, score in ordered]
 
     if reranker is not None:

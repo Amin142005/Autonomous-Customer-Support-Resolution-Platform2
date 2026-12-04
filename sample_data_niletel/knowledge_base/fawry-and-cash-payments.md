@@ -1,5 +1,5 @@
 ---
-title: Fawry and cash payments
+title: الدفع بفوري والكاش (Fawry and cash payments)
 category: billing
 tags: [fawry, cash, payment]
 summary: Paying through Fawry or at a branch.
@@ -16,3 +16,11 @@ Keep the Fawry receipt until the payment shows in the app (up to 2 hours). Branc
 
 ## Verification
 Match the Fawry reference number if the payment is delayed beyond 2 hours.
+
+## بالعربي
+
+العميل يقدر يدفع من أي منفذ فوري برقم حسابه عند NileTel. الفروع بتاخد كاش وكروت.
+
+خلي العميل يحتفظ بإيصال فوري لحد ما الدفعة تظهر في التطبيق (ممكن تاخد لحد ساعتين). الدفع في الفرع بيظهر فوراً.
+
+لو الدفعة اتأخرت أكتر من ساعتين، طابق رقم مرجع فوري.

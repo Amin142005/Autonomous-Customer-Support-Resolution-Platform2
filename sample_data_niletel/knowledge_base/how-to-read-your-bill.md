@@ -1,5 +1,5 @@
 ---
-title: How to read your bill
+title: إزاي تقرا فاتورتك (How to read your bill)
 category: billing
 tags: [billing, invoice, charges]
 summary: Line items on a NileTel invoice explained.
@@ -16,3 +16,11 @@ Walk them through the sections. Most confusion comes from prorated charges after
 
 ## Verification
 Compare the invoice with the customer's plan and usage for the same period.
+
+## بالعربي
+
+كل فاتورة بتبيّن: سعر الباقة، الإضافات، الاستخدام خارج الباقة، الرسوم لمرة واحدة (تركيب وأجهزة)، الخصومات، وضريبة القيمة المضافة (14%).
+
+امشي مع العميل على الأقسام. أكتر لخبطة بتحصل بسبب المبالغ المحسوبة بالتناسب بعد تغيير الباقة، وبسبب البيانات خارج الباقة.
+
+طابق الفاتورة مع باقة العميل واستخدامه في نفس الفترة.

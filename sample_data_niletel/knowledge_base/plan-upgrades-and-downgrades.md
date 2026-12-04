@@ -1,5 +1,5 @@
 ---
-title: Plan upgrades and downgrades
+title: ترقية وتخفيض الباقة (Plan upgrades and downgrades)
 category: billing
 tags: [plan, upgrade, downgrade]
 summary: Changing plans mid-contract.
@@ -16,3 +16,11 @@ An upgrade mid-month means a higher prorated amount on the next invoice. Quotas 
 
 ## Verification
 Confirm the new plan's price and quota from the product catalog before committing the change.
+
+## بالعربي
+
+الترقية بتتفعّل فوراً وبتتحسب بالتناسب. التخفيض بيتفعّل من دورة الفوترة الجاية.
+
+الترقية في نص الشهر معناها مبلغ أعلى بالتناسب في الفاتورة الجاية. الكوتة كمان بتتغير مع الباقة.
+
+أكد سعر الباقة الجديدة وكوتتها من كتالوج المنتجات قبل أي تغيير.

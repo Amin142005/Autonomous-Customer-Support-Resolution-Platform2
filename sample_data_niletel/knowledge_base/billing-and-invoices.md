@@ -1,5 +1,5 @@
 ---
-title: Billing and invoices
+title: الفواتير والفاتورة الشهرية (Billing and invoices)
 category: billing
 tags: [billing, invoice, monthly]
 summary: How NileTel billing works and when invoices are issued.
@@ -16,3 +16,11 @@ Explain the billing cycle, where to find the invoice in the NileTel app or email
 
 ## Verification
 Check the customer's subscription and last invoice in the account before quoting any amount. Never estimate charges.
+
+## بالعربي
+
+الفاتورة بتصدر أول كل شهر وبتغطي اشتراك الشهر اللي فات زائد أي إضافات أو استخدام خارج الباقة. السداد مستحق خلال 10 أيام من تاريخ الإصدار.
+
+اشرح للعميل دورة الفوترة، وإنه يلاقي الفاتورة في تطبيق NileTel أو على الإيميل، وإن الفاتورة اللي أعلى من المعتاد غالباً بسبب استخدام خارج الباقة، أو عرض انتهى، أو تغيير باقة في نص الشهر (بيتحسب بالتناسب).
+
+راجع اشتراك العميل وآخر فاتورة قبل ما تقول أي مبلغ. ممنوع تقدّر المبلغ بالتخمين.

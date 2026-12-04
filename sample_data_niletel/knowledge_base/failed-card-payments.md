@@ -1,5 +1,5 @@
 ---
-title: Failed card payments
+title: فشل الدفع بالكارت (Failed card payments)
 category: billing
 tags: [payment, card, declined]
 summary: What to do when a card payment is declined.
@@ -16,3 +16,11 @@ Try again after confirming online payments are enabled with the bank, or pay wit
 
 ## Verification
 Check whether a pending authorization exists. Never ask for full card numbers in chat.
+
+## بالعربي
+
+أشهر الأسباب: الرصيد مش كافي، الكارت مش مفعّل للدفع أونلاين، البنك حاجز العملية، أو 3-D Secure خلص وقته.
+
+جرّب تاني بعد ما تتأكد إن الدفع أونلاين مفعّل من البنك، أو ادفع بمحفظة موبايل أو فوري. الخط ما بيتوقفش إلا بعد 10 أيام من تاريخ استحقاق الفاتورة.
+
+اتأكد لو فيه عملية معلّقة. ممنوع تطلب رقم الكارت كامل في الشات.

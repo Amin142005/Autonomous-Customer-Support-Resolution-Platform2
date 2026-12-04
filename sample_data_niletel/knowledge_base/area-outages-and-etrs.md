@@ -1,5 +1,5 @@
 ---
-title: Area outages and restore times
+title: انقطاعات المنطقة ومواعيد الإصلاح (Area outages and restore times)
 category: other
 tags: [outage, area, etr]
 summary: Handling tickets during a confirmed area outage.
@@ -16,3 +16,11 @@ Acknowledge the outage, give the ETR, and confirm they will get an SMS. Compensa
 
 ## Verification
 Only quote an ETR that appears on the incidents board. Never invent one.
+
+## بالعربي
+
+لو فيه عطل مؤكد في المنطقة، الدعم مايحجزش فنيين للخطوط المتأثرة. العميل بياخد وقت الإصلاح المتوقع (ETR) من لوحة الأعطال، وبيوصله SMS أول ما الخدمة ترجع.
+
+طمّن العميل وادّيه وقت الإصلاح، وأكدله إنه هيوصله SMS. التعويض عن الانقطاعات الطويلة بيمشي بقواعد تعويض الانقطاع.
+
+متقولش وقت إصلاح من عندك: الوقت اللي على لوحة الأعطال بس.

@@ -66,13 +66,17 @@ SUMMARY_PROMPT = (
 )
 DIAGNOSIS_PROMPT = (
     "Task: list the probable causes (most likely first) and numbered troubleshooting steps a "
-    "support agent can follow. Use only the evidence and facts provided."
+    "support agent can follow. Use only the evidence and facts provided. Write the causes and the "
+    "steps in the language the customer wrote in, so the reply can reuse them unchanged."
 )
 REPLY_PROMPT = (
     "Task: draft a short, polite customer reply that includes the troubleshooting steps, plus a "
     "one-line plan summary and internal notes. Cite knowledge articles by title only. Never include "
     "URLs, internal paths, secrets or other customers' data. Do not promise refunds; a person "
-    "approves them."
+    "approves them. Write customer_reply in the language the customer used: an Arabic ticket gets "
+    "an Arabic reply even though these instructions are in English, and an article title you cite "
+    "is given in Arabic when the article has an Arabic title. Keep summary and internal_notes in "
+    "English for the support team."
 )
 ESCALATION_PROMPT = (
     "Task: decide whether a person on another team must take over this ticket. Escalate only "
