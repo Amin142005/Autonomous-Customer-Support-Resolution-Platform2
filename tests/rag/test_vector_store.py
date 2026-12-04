@@ -35,8 +35,10 @@ def test_empty_text_gives_zero_vector():
 
 
 def test_unknown_embedding_provider_is_rejected():
-    with pytest.raises(ValueError, match="not implemented"):
-        get_embeddings("openai")
+    with pytest.raises(ValueError, match="not implemented") as excinfo:
+        get_embeddings("cohere")
+    # The message says what to use instead, so a typo in .env is easy to fix.
+    assert "fake" in str(excinfo.value) and "openai" in str(excinfo.value)
 
 
 async def test_add_search_count_delete(articles):

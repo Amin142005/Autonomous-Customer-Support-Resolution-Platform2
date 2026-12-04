@@ -21,6 +21,7 @@ _SECRET_FIELDS = (
     "jwt_secret",
     "supabase_jwt_secret",
     "llm_api_key",
+    "embedding_api_key",
     "qdrant_api_key",
     "langchain_api_key",
     "smtp_password",
@@ -77,7 +78,17 @@ class Settings(BaseSettings):
 
     embedding_provider: str = "fake"
     embedding_model: str = ""
+    # Fake embeddings only. A real model reports its own size (see embedding_output_dimensions),
+    # and the vector store creates the collection with that size.
     embedding_dimensions: int = 384
+    # Optional, only used when EMBEDDING_PROVIDER=openai. Empty means LLM_API_KEY / OPENAI_BASE_URL,
+    # so one Google AI Studio key and base URL can serve both the chat model and the embeddings.
+    embedding_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
+    embedding_base_url: str = ""
+    # 0 = whatever the model returns by default (3072 for gemini-embedding-2). 768 or 1536 shrink
+    # the vectors. Google returns unnormalised vectors below 3072 with gemini-embedding-001, so
+    # leave this at 0 unless you have checked the model's normalisation rules.
+    embedding_output_dimensions: int = 0
 
     vector_store: Literal["memory", "qdrant"] = "memory"
     qdrant_url: str = ""
@@ -131,6 +142,14 @@ class Settings(BaseSettings):
         if supabase:
             return supabase
         return self.jwt_secret.get_secret_value()
+
+    def embedding_endpoint(self) -> str:
+        """Where the embeddings are requested: EMBEDDING_BASE_URL, else OPENAI_BASE_URL."""
+        return self.embedding_base_url or self.openai_base_url
+
+    def embedding_key(self) -> str:
+        """The embeddings key: EMBEDDING_API_KEY, else LLM_API_KEY."""
+        return self.embedding_api_key.get_secret_value() or self.llm_api_key.get_secret_value()
 
     @property
     def cors_origin_list(self) -> list[str]:

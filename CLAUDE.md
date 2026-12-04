@@ -301,8 +301,10 @@ tags, summary) → `chunk_article` → embeddings → vector store + BM25 → `r
 - **Retrieval:** semantic ∪ keyword (`rank_bm25`) → reciprocal rank fusion (k=60) → heuristic rerank
   (category match + title overlap) → optional LLM rerank → one hit per article.
 - **Modes:** `hybrid` (default), `semantic`, `keyword`.
-- **Fake embeddings** (`FakeEmbeddings`, hashed bag-of-words, 384 dims) run offline. Changing the
-  embedding model requires `POST /knowledge/reindex` (admin) – it recreates the collection.
+- **Fake embeddings** (`FakeEmbeddings`, hashed bag-of-words, 384 dims) run offline.
+  `EMBEDDING_PROVIDER=openai` switches to a real model behind any OpenAI-compatible `/embeddings`
+  endpoint; the store then creates the collection with the size the model returns. Changing the
+  embedding model requires `POST /api/v1/knowledge/reindex` (admin) – it recreates the collection.
 - Evidence shape: `{ id, title, source: "kb://slug#section", snippet, score, url: "/knowledge/<id>", article_id }`.
 - Knowledge articles are the only source for customer-facing policy claims. Cite them.
 

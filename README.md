@@ -218,7 +218,7 @@ Copy `.env.example` to `.env`. Never commit `.env`. `get_settings()` is cached, 
 | `CHECKPOINT_DB_PATH` | `./data/checkpoints.db`, or `:memory:` for tests |
 | `REDIS_URL`, `USE_FAKE_REDIS` | Empty URL means fakeredis |
 | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `OPENAI_BASE_URL` | `fake` is the default. `OPENAI_BASE_URL` (optional, `openai` provider only) points at any OpenAI-compatible endpoint such as OpenRouter or Groq |
-| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Fake embeddings are 384-dim |
+| `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | Fake embeddings are 384-dim; `openai` reaches any OpenAI-compatible endpoint (see `docs/EMBEDDINGS.md`) |
 | `VECTOR_STORE`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION` | `memory` or `qdrant` |
 | `APPROVAL_REQUIRED_FOR_REFUNDS`, `MAX_REFUND_WITHOUT_APPROVAL` | Default `true` and `0` |
 | `TOOL_TIMEOUT_SECONDS`, `RATE_LIMIT_PER_MINUTE`, `SAMPLE_DATA_DIR` | Limits and data path |

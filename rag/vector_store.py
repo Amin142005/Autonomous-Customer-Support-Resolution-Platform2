@@ -2,59 +2,37 @@
 
 ``VectorStoreService`` is the only thing the rest of the code knows. ``InMemoryVectorStore`` runs
 offline; ``QdrantVectorStore`` is the cloud implementation. ``VECTOR_STORE`` picks one.
+
+The embeddings come from ``rag.embeddings``: the offline fake by default, or any OpenAI-compatible
+``/embeddings`` endpoint when ``EMBEDDING_PROVIDER=openai``. The store asks for vectors through the
+async methods and takes the collection size from the model, never from a hard-coded number.
 """
 
-import hashlib
-import math
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from rag.chunking import Chunk
-from rag.text import tokenize
+from rag.embeddings import DEFAULT_DIMENSIONS, Embeddings, FakeEmbeddings, get_embeddings
 
-DEFAULT_DIMENSIONS = 384
+__all__ = [
+    "DEFAULT_DIMENSIONS",
+    "FakeEmbeddings",
+    "InMemoryVectorStore",
+    "QdrantVectorStore",
+    "ScoredChunk",
+    "VectorStoreService",
+    "get_embeddings",
+    "get_vector_store",
+    "reset_vector_store",
+]
 
 
 @dataclass(frozen=True)
 class ScoredChunk:
     chunk: Chunk
     score: float
-
-
-class FakeEmbeddings:
-    """Hashed bag-of-words vectors. No network, no model, same output on every machine.
-
-    Each word is hashed (blake2b, not ``hash()``, which changes per process) into one of
-    ``dimensions`` buckets with a +/- sign, then the vector is scaled to length 1. Texts that
-    share words point in similar directions, which is all the offline demo needs.
-    """
-
-    def __init__(self, dimensions: int = DEFAULT_DIMENSIONS) -> None:
-        self.dimensions = dimensions
-
-    def embed_query(self, text: str) -> list[float]:
-        vector = [0.0] * self.dimensions
-        for token in tokenize(text):
-            digest = hashlib.blake2b(token.encode(), digest_size=8).digest()
-            bucket = int.from_bytes(digest[:4], "big") % self.dimensions
-            vector[bucket] += 1.0 if digest[4] % 2 == 0 else -1.0
-        norm = math.sqrt(sum(v * v for v in vector))
-        return [v / norm for v in vector] if norm else vector
-
-    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        return [self.embed_query(text) for text in texts]
-
-
-def get_embeddings(provider: str | None = None, dimensions: int | None = None) -> FakeEmbeddings:
-    from app.core.config import get_settings
-
-    settings = get_settings()
-    name = provider or settings.embedding_provider
-    if name != "fake":
-        raise ValueError(f"EMBEDDING_PROVIDER={name!r} is not implemented yet; use 'fake'")
-    return FakeEmbeddings(dimensions or settings.embedding_dimensions)
 
 
 class VectorStoreService(Protocol):
@@ -86,12 +64,12 @@ def _dot(a: Sequence[float], b: Sequence[float]) -> float:
 class InMemoryVectorStore:
     """Dict of ``chunk id -> (chunk, vector)``. Cosine similarity is a dot product on unit vectors."""
 
-    def __init__(self, embeddings: FakeEmbeddings | None = None) -> None:
-        self.embeddings = embeddings or FakeEmbeddings()
+    def __init__(self, embeddings: Embeddings | None = None) -> None:
+        self.embeddings: Embeddings = embeddings or FakeEmbeddings()
         self._items: dict[str, tuple[Chunk, list[float]]] = {}
 
     async def add_documents(self, chunks: Sequence[Chunk]) -> int:
-        vectors = self.embeddings.embed_documents([c.text for c in chunks])
+        vectors = await self.embeddings.aembed_documents([c.text for c in chunks])
         for chunk, vector in zip(chunks, vectors, strict=True):
             self._items[chunk.id] = (chunk, vector)
         return len(chunks)
@@ -99,7 +77,7 @@ class InMemoryVectorStore:
     async def search(
         self, query: str, top_k: int = 5, category: str | None = None
     ) -> list[ScoredChunk]:
-        query_vector = self.embeddings.embed_query(query)
+        query_vector = await self.embeddings.aembed_query(query)
         scored = [
             ScoredChunk(chunk, _dot(query_vector, vector))
             for chunk, vector in self._items.values()
@@ -136,7 +114,8 @@ class InMemoryVectorStore:
 class QdrantVectorStore:
     """Qdrant over HTTP. Needs ``qdrant-client`` (not a default dependency) and a running server.
 
-    NOT exercised by the offline tests; it has never been run against a real Qdrant.
+    The collection is created with the size the embedding model actually returns, and an existing
+    collection of a different size is reported instead of silently mixing two vector spaces.
     """
 
     def __init__(
@@ -144,13 +123,13 @@ class QdrantVectorStore:
         url: str,
         api_key: str = "",
         collection: str = "clouddesk_knowledge",
-        embeddings: FakeEmbeddings | None = None,
+        embeddings: Embeddings | None = None,
     ) -> None:
         try:
             from qdrant_client import AsyncQdrantClient
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError("VECTOR_STORE=qdrant needs: uv add qdrant-client") from exc
-        self.embeddings = embeddings or FakeEmbeddings()
+        self.embeddings: Embeddings = embeddings or FakeEmbeddings()
         self.collection = collection
         self._client: Any = AsyncQdrantClient(url=url, api_key=api_key or None)
         self._ready = False
@@ -160,11 +139,24 @@ class QdrantVectorStore:
             return
         from qdrant_client.models import Distance, VectorParams
 
+        size = await self.embeddings.get_dimensions()
         if not await self._client.collection_exists(self.collection):
             await self._client.create_collection(
                 self.collection,
-                vectors_config=VectorParams(size=self.embeddings.dimensions, distance=Distance.COSINE),
+                vectors_config=VectorParams(size=size, distance=Distance.COSINE),
             )
+        else:
+            info = await self._client.get_collection(self.collection)
+            vectors = info.config.params.vectors
+            existing = getattr(vectors, "size", None)
+            if existing is None and isinstance(vectors, dict):  # named vectors
+                existing = next(iter(vectors.values())).size
+            if existing is not None and int(existing) != size:
+                raise RuntimeError(
+                    f"Qdrant collection {self.collection!r} holds {existing}-dimensional vectors "
+                    f"but the embedding model now returns {size}. Delete the collection (or set a "
+                    "new QDRANT_COLLECTION name), then reindex: POST /api/v1/knowledge/reindex"
+                )
         self._ready = True
 
     @staticmethod
@@ -175,7 +167,7 @@ class QdrantVectorStore:
         from qdrant_client.models import PointStruct
 
         await self._ensure_collection()
-        vectors = self.embeddings.embed_documents([c.text for c in chunks])
+        vectors = await self.embeddings.aembed_documents([c.text for c in chunks])
         points = [
             PointStruct(id=self._point_id(c.id), vector=v, payload=c.to_payload())
             for c, v in zip(chunks, vectors, strict=True)
@@ -197,7 +189,7 @@ class QdrantVectorStore:
         )
         response = await self._client.query_points(
             self.collection,
-            query=self.embeddings.embed_query(query),
+            query=await self.embeddings.aembed_query(query),
             limit=top_k,
             query_filter=flt,
             with_payload=True,
@@ -257,7 +249,11 @@ def get_vector_store() -> VectorStoreService:
     from app.core.config import get_settings
 
     settings = get_settings()
-    key = "memory" if settings.vector_store == "memory" else f"qdrant:{settings.qdrant_url}"
+    key = (
+        f"memory:{settings.embedding_provider}:{settings.embedding_model}:{settings.embedding_dimensions}"
+        if settings.vector_store == "memory"
+        else f"qdrant:{settings.qdrant_url}:{settings.embedding_provider}:{settings.embedding_model}"
+    )
     store = _stores.get(key)
     if store is None:
         embeddings = get_embeddings()
