@@ -49,6 +49,9 @@ Notes that matter:
 - `text-embedding-004` is retired; do not use it.
 - Free-tier quotas change. If a call returns 429, wait or lower `chunk_size` traffic by reindexing
   once rather than on every request.
+- One request may carry at most **100** inputs (Google's own error: "at most 100 requests can
+  be in one batch"), and a knowledge base is far larger than that, so documents are embedded
+  in batches of 64 and the vectors are joined in order. A single search still costs one request.
 - Model ids on free tiers also change. If a call returns 404, list what your key can use and copy
   an id that contains `embedding`:
 

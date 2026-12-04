@@ -17,7 +17,13 @@ import pytest
 from app.core.config import Settings, get_settings
 
 from rag.chunking import Chunk
-from rag.embeddings import FakeEmbeddings, OpenAICompatibleEmbeddings, get_embeddings
+from rag.embeddings import (
+    DEFAULT_BATCH_SIZE,
+    MAX_BATCH_SIZE,
+    FakeEmbeddings,
+    OpenAICompatibleEmbeddings,
+    get_embeddings,
+)
 from rag.vector_store import InMemoryVectorStore, get_vector_store, reset_vector_store
 
 STUB_DIMS = 6
@@ -176,6 +182,42 @@ async def test_store_follows_the_size_the_model_returns():
         hits = await store.search("authenticator", top_k=2)
         assert hits and all(math.isfinite(hit.score) for hit in hits)
         assert len(hits[0].chunk.text) > 0
+
+
+async def test_a_knowledge_base_is_embedded_in_batches():
+    """Google rejects more than 100 inputs per request; a whole article set must still go through."""
+    with _StubEmbeddingsServer() as stub:
+        embeddings = OpenAICompatibleEmbeddings(
+            model="stub-model", base_url=stub.base_url, api_key="stub-key"
+        )
+        store = InMemoryVectorStore(embeddings)
+        chunks = [_chunk(f"c{index}", f"article text number {index}") for index in range(130)]
+        assert await store.add_documents(chunks) == 130
+
+        sizes = [len(request["input"]) for request in stub.requests]
+        assert len(sizes) > 1, "one request for 130 inputs is what the provider refused"
+        assert max(sizes) <= MAX_BATCH_SIZE
+        sent = [text for request in stub.requests for text in request["input"]]
+        assert sent == [chunk.text for chunk in chunks]
+        assert await store.count() == 130
+
+
+def test_batch_size_is_clamped_to_the_provider_limit():
+    default = OpenAICompatibleEmbeddings(model="stub-model", api_key="stub-key")
+    assert default.batch_size == DEFAULT_BATCH_SIZE
+    too_big = OpenAICompatibleEmbeddings(model="stub-model", api_key="stub-key", batch_size=500)
+    assert too_big.batch_size == MAX_BATCH_SIZE
+    too_small = OpenAICompatibleEmbeddings(model="stub-model", api_key="stub-key", batch_size=0)
+    assert too_small.batch_size == 1
+
+
+async def test_an_empty_document_set_costs_no_request():
+    with _StubEmbeddingsServer() as stub:
+        embeddings = OpenAICompatibleEmbeddings(
+            model="stub-model", base_url=stub.base_url, api_key="stub-key"
+        )
+        assert await embeddings.aembed_documents([]) == []
+        assert stub.requests == []
 
 
 def test_requested_size_must_match_what_the_model_returns():

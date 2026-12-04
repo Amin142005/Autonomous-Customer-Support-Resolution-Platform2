@@ -13,6 +13,11 @@ from typing import Any, Protocol
 from pydantic import SecretStr
 
 DEFAULT_DIMENSIONS = 384
+# Google's OpenAI-compatible /embeddings endpoint rejects more than 100 inputs in one request
+# ("BatchEmbedContentsRequest.requests: at most 100 requests can be in one batch"), so a document
+# set is sent in slices. 64 leaves room under the limit and keeps a retry cheap.
+MAX_BATCH_SIZE = 100
+DEFAULT_BATCH_SIZE = 64
 FAKE_PROVIDER = "fake"
 OPENAI_PROVIDER = "openai"
 PROVIDERS = (FAKE_PROVIDER, OPENAI_PROVIDER)
@@ -74,6 +79,9 @@ class OpenAICompatibleEmbeddings:
     model ``gemini-embedding-2``), a local Ollama server, or OpenAI itself. The vector size is read
     from the first response instead of being configured, so a collection is always created with
     the size the model really produces.
+
+    Documents are embedded in batches of ``batch_size`` (at most ``MAX_BATCH_SIZE``), because the
+    providers cap how many inputs one request may carry and a whole knowledge base is far past it.
     """
 
     def __init__(
@@ -84,6 +92,7 @@ class OpenAICompatibleEmbeddings:
         api_key: str = "",
         output_dimensions: int = 0,
         timeout: float = 30.0,
+        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
         if not model:
             raise ValueError(
@@ -114,6 +123,7 @@ class OpenAICompatibleEmbeddings:
         self.model = model
         self.base_url = base_url
         self.requested_dimensions = output_dimensions
+        self.batch_size = max(1, min(int(batch_size), MAX_BATCH_SIZE))
         self._client = OpenAIEmbeddings(**options)
         self._dimensions: int | None = output_dimensions or None
 
@@ -145,7 +155,13 @@ class OpenAICompatibleEmbeddings:
         return asyncio.run(self.aembed_documents(texts))
 
     async def aembed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        vectors = await self._client.aembed_documents(list(texts))
+        """Embed in batches: one request per ``batch_size`` inputs, in the order given."""
+        items = list(texts)
+        if not items:
+            return []
+        vectors: list[list[float]] = []
+        for start in range(0, len(items), self.batch_size):
+            vectors.extend(await self._client.aembed_documents(items[start : start + self.batch_size]))
         self._remember(vectors)
         return vectors
 
