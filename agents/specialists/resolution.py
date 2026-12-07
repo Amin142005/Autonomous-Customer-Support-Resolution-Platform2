@@ -404,9 +404,17 @@ class ResolutionAgent:
         # Article titles stay out of the reply prompt: the reply carries the steps, and the
         # citations are already in the plan. A title in the facts is what the model quoted back
         # to the customer as "check the article on ..." (CD-3121).
+        # The reply language is a fact too, read from the ticket itself: left to the model it
+        # mirrored the Arabic steps it was handed and answered an English ticket in Arabic
+        # (CD-3123).
+        reply_arabic = has_arabic(f"{subject}\n{body}")
+        language = "Arabic" if reply_arabic else "English"
         facts = (
             f"Customer first name: {_first_name(context)}. Category: {classification.category.value}. "
-            f"Steps: {' | '.join(diagnosis.steps)}."
+            f"Steps: {' | '.join(diagnosis.steps)}. "
+            f"Reply language: {language}. The customer wrote in {language}: write customer_reply "
+            f"and every numbered step in {language}, even when the steps above or the article are "
+            f"in another language."
         )
         result = await call_structured(
             ReplyDraft,
@@ -416,6 +424,11 @@ class ResolutionAgent:
             agent="resolution",
         )
         draft = result.output
+        if not reply_arabic and has_arabic(draft.customer_reply):
+            # An English ticket answered in Arabic is not sent: the deterministic reply is in the
+            # right language, and a customer reading a language they did not write in is worse
+            # than a plainer answer. The other direction is left to the model: offline() is English.
+            draft = offline()
         intended = customer_safe_steps(diagnosis.steps)
         reply = shorten_reply(
             _ground_response(drop_article_references(draft.customer_reply), intended)

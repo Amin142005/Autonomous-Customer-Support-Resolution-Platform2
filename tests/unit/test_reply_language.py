@@ -120,7 +120,7 @@ def test_prompts_keep_the_two_rules():
     assert "never mention an article" in REPLY_PROMPT
     assert "Cite knowledge articles by title only" not in REPLY_PROMPT
     assert "Every numbered step is in that same language" in REPLY_PROMPT
-    assert "translate the steps into the customer's language" in DIAGNOSIS_PROMPT
+    assert "translate its steps into the ticket's language" in DIAGNOSIS_PROMPT
 
 
 @pytest.fixture
@@ -194,3 +194,84 @@ async def test_the_cd_3121_reply_is_english_only_and_carries_the_steps(
     assert reply.count("\n- ") <= resolution_module.MAX_REPLY_STEPS
     assert reply.index("Steps to try:") < reply.index("Best regards,")
     assert plan.citations == ["kb://intermittent-drops#policy"]
+
+
+# ---- the reply language is a fact, not an inference (CD-3123) -----------------------------
+
+ENGLISH_TICKET = ("Charged twice", "i was charged twice this month and i want my money back")
+ARABIC_TICKET = ("اتخصمت مرتين", "اتخصمت مرتين الشهر ده وعايز فلوسي ترجع")
+
+
+def _stub_reply(monkeypatch, reply: str, seen: dict | None = None) -> None:
+    async def fake_call(*args, **kwargs):
+        if seen is not None:
+            seen["prompt"] = kwargs.get("user", "")
+        return SimpleNamespace(
+            output=ReplyDraft(summary="s", customer_reply=reply, internal_notes=""),
+            usage=None,
+            duration_ms=0,
+        )
+
+    monkeypatch.setattr(resolution_module, "call_structured", fake_call)
+
+
+async def _run_agent(context, classification, diagnosis, evidence, ticket):
+    subject, body = ticket
+    return (
+        await ResolutionAgent().run(
+            ticket_id="CD-3123",
+            subject=subject,
+            body=body,
+            classification=classification,
+            severity=Severity.MEDIUM,
+            context=context,
+            diagnosis=diagnosis,
+            evidence=evidence,
+        )
+    ).output
+
+
+async def test_the_facts_tell_the_model_which_language_to_write_in(
+    monkeypatch, context, classification, diagnosis, evidence
+):
+    seen: dict = {}
+    _stub_reply(monkeypatch, "Hi Amin,\n\nSorry about that.", seen)
+    await _run_agent(context, classification, diagnosis, evidence, ENGLISH_TICKET)
+    assert "Reply language: English" in seen["prompt"]
+
+    _stub_reply(monkeypatch, "أهلاً أمين،", seen)
+    await _run_agent(context, classification, diagnosis, evidence, ARABIC_TICKET)
+    assert "Reply language: Arabic" in seen["prompt"]
+
+
+async def test_an_english_ticket_with_arabic_steps_still_gets_an_english_reply(
+    monkeypatch, context, classification, diagnosis, evidence
+):
+    _stub_reply(monkeypatch, "Hi Amin,\n\nSorry about the duplicate charge.")
+    plan = await _run_agent(context, classification, diagnosis, evidence, ENGLISH_TICKET)
+    assert plan.customer_reply.startswith("Hi Amin,")
+    assert not any("\u0600" <= char <= "\u06ff" for char in plan.customer_reply)
+
+
+async def test_an_arabic_ticket_keeps_its_arabic_reply(
+    monkeypatch, context, classification, diagnosis, evidence
+):
+    arabic_reply = "أهلاً أمين،\n\nآسفين على الخصم المكرر."
+    _stub_reply(monkeypatch, arabic_reply)
+    plan = await _run_agent(context, classification, diagnosis, evidence, ARABIC_TICKET)
+    assert plan.customer_reply.startswith("أهلاً أمين،")
+
+
+async def test_the_guard_replaces_an_arabic_reply_to_an_english_ticket(
+    monkeypatch, context, classification, diagnosis, evidence
+):
+    """If the model still answers an English ticket in Arabic, the deterministic reply is sent."""
+    _stub_reply(monkeypatch, "أهلاً أمين،\n\nآسفين على الخصم المكرر.")
+    plan = await _run_agent(context, classification, diagnosis, evidence, ENGLISH_TICKET)
+    assert plan.customer_reply.startswith("Hi Amin,")
+    assert not any("\u0600" <= char <= "\u06ff" for char in plan.customer_reply)
+
+
+def test_the_diagnosis_prompt_keeps_the_steps_in_the_ticket_language():
+    assert "always in the language of the ticket" in DIAGNOSIS_PROMPT
+    assert "translate its steps into the ticket's language" in DIAGNOSIS_PROMPT
