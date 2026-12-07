@@ -7,6 +7,8 @@ from rag.chunking import Chunk
 from rag.retriever import (
     BM25,
     CACHE_PREFIX,
+    MIN_RESULTS,
+    _prefer_arabic_overlap,
     cache_key,
     heuristic_rerank,
     invalidate_cache,
@@ -19,7 +21,10 @@ MFA_QUERY = "Locked out after too many MFA attempts wrong code old authenticator
 
 async def _slugs(store, query, **kwargs):
     kwargs.setdefault("use_cache", False)
-    return [e.source.split("#")[0].removeprefix("kb://") for e in await retrieve(query, store=store, **kwargs)]
+    return [
+        e.source.split("#")[0].removeprefix("kb://")
+        for e in await retrieve(query, store=store, **kwargs)
+    ]
 
 
 @pytest.mark.parametrize("mode", ["hybrid", "semantic", "keyword"])
@@ -39,7 +44,9 @@ async def test_blank_query_returns_nothing(store):
 
 
 async def test_one_hit_per_article_and_evidence_shape(store):
-    results = await retrieve("refund seats billing proration", top_k=10, store=store, use_cache=False)
+    results = await retrieve(
+        "refund seats billing proration", top_k=10, store=store, use_cache=False
+    )
     article_ids = [e.article_id for e in results]
     assert len(article_ids) == len(set(article_ids))
     first = results[0]
@@ -80,7 +87,9 @@ def test_bm25_prefers_the_chunk_with_the_rare_term():
     def chunk(cid, text):
         return Chunk(cid, cid, cid, "T", "other", "H", text, 0)
 
-    bm25 = BM25([chunk("a", "invoice seat proration"), chunk("b", "dark mode theme"), chunk("c", "seat")])
+    bm25 = BM25(
+        [chunk("a", "invoice seat proration"), chunk("b", "dark mode theme"), chunk("c", "seat")]
+    )
     top = bm25.search("proration seat", 3)
     assert top[0][0].id == "a"
     assert bm25.search("zzzz", 3) == []
@@ -126,3 +135,90 @@ async def test_llm_rerank_hook_can_reorder(store):
     plain = await retrieve(MFA_QUERY, store=store, top_k=3, use_cache=False)
     flipped = await retrieve(MFA_QUERY, store=store, top_k=3, use_cache=False, reranker=reverse)
     assert flipped[0].article_id != plain[0].article_id
+
+
+def _chunk(cid: str, text: str) -> Chunk:
+    return Chunk(cid, cid, cid, "T", "other", "H", text, 0)
+
+
+def test_the_arabic_filter_prefers_overlap_and_pads_back_to_a_usable_list():
+    """One shared word must not leave a single-article answer: that hides the miss."""
+    chunks = {
+        "a": _chunk("a", "إلغاء الخط بعد التحقق من الهوية"),
+        "b": _chunk("b", "الفاتورة الشهرية"),
+        "c": _chunk("c", "تجوال دولي"),
+        "d": _chunk("d", "استبدال الشريحة"),
+        "e": _chunk("e", "سرعة الإنترنت"),
+        "f": _chunk("f", "الراوتر"),
+    }
+    ordered = [(cid, 1.0 - i / 10) for i, cid in enumerate("abcdef")]
+    result = _prefer_arabic_overlap(ordered, "إلغاء الخط", chunks)
+    assert [cid for cid, _ in result] == ["a", "b", "c", "d", "e"]
+    assert len(result) == MIN_RESULTS
+
+
+def test_the_arabic_filter_drops_the_noise_when_enough_results_survive():
+    chunks = {cid: _chunk(cid, "الخط والفاتورة") for cid in "abcdef"}
+    chunks["g"] = _chunk("g", "لا شيء")
+    ordered = [(cid, 1.0 - i / 10) for i, cid in enumerate("abcdefg")]
+    result = _prefer_arabic_overlap(ordered, "الخط", chunks)
+    assert "g" not in [cid for cid, _ in result]
+    assert len(result) == 6
+
+
+async def test_the_fake_provider_keeps_retrieval_unchanged(store):
+    """Rewrite and rerank are no-ops offline, so switching them off changes nothing."""
+    query = "refund seats billing proration"
+    on = await retrieve(query, top_k=5, store=store, use_cache=False)
+    off = await retrieve(query, top_k=5, store=store, use_cache=False, rewrite=False, rerank=False)
+    assert [item.id for item in on] == [item.id for item in off]
+
+
+async def test_the_rewrite_is_what_the_store_searches_for(store, monkeypatch):
+    """The plumbing, not just the module: retrieve() must send the rewritten question."""
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    seen: list[str] = []
+
+    class Spy:
+        async def search(self, query, *a, **k):
+            seen.append(query)
+            return await store.search(query, *a, **k)
+
+        async def list_chunks(self, *a, **k):
+            return await store.list_chunks(*a, **k)
+
+    async def fake(schema, *, system, user, offline, agent="agent"):
+        return StructuredResult(
+            output=schema(query="refund proration billing"),
+            usage=TokenUsage(calls=1),
+            duration_ms=1,
+        )
+
+    monkeypatch.setattr("app.core.llm.call_structured", fake)
+    await retrieve(
+        "فلوسي رجعت ولا لأ يا باشا", store=Spy(), use_cache=False, rewrite=True, rerank=False
+    )
+    assert seen == ["refund proration billing"]
+
+
+async def test_the_rerank_moves_the_chosen_article_to_the_front(store, monkeypatch):
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    query = "refund seats billing proration"
+    fused = await retrieve(
+        query, top_k=5, store=store, use_cache=False, rewrite=False, rerank=False
+    )
+    assert len(fused) >= 2
+
+    async def fake(schema, *, system, user, offline, agent="agent"):
+        return StructuredResult(output=schema(index=2), usage=TokenUsage(calls=1), duration_ms=1)
+
+    monkeypatch.setattr("app.core.llm.call_structured", fake)
+    reranked = await retrieve(
+        query, top_k=5, store=store, use_cache=False, rewrite=False, rerank=True
+    )
+    assert reranked[0].id == fused[1].id
+    assert {item.id for item in reranked} == {item.id for item in fused}

@@ -16,6 +16,8 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from rag.chunking import Chunk
+from rag.query_rewrite import rewrite_query
+from rag.rerank import rerank as model_rerank
 from rag.text import has_arabic, tokenize
 from rag.vector_store import VectorStoreService, get_vector_store
 
@@ -29,6 +31,8 @@ CACHE_PREFIX = "rag:"
 CATEGORY_BOOST = 0.01
 TITLE_BOOST = 0.02
 SNIPPET_CHARS = 240
+# An Arabic post-filter may reorder, but it must not leave a list short enough to hide the miss.
+MIN_RESULTS = 5
 
 
 @dataclass(frozen=True)
@@ -159,12 +163,18 @@ async def retrieve(
     cache: Any | None = None,
     use_cache: bool = True,
     reranker: Reranker | None = None,
+    rewrite: bool | None = None,
+    rerank: bool | None = None,
 ) -> list[Evidence]:
     """Find the best ``top_k`` articles for ``query``, one chunk per article.
 
     ``category`` is a hard filter. ``category_hint`` only nudges ranking (the Knowledge Agent
     passes the ticket's classified category). ``reranker`` is the optional LLM rerank hook.
     When the query is Arabic, the Arabic chunk of an article is preferred over an English one.
+
+    ``rewrite`` puts the question into the knowledge base's own vocabulary before searching, and
+    ``rerank`` lets the model choose among the fused candidates; both default to their setting and
+    are no-ops with the fake provider.
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -174,12 +184,16 @@ async def retrieve(
     if not query:
         return []
 
+    # The cache is per question as the customer asked it, so it is keyed before the rewrite.
     key = cache_key(mode, category, top_k, query)
     if use_cache and reranker is None:
         cache = cache if cache is not None else _safe_default_cache()
         cached = await _cache_get(cache, key)
         if cached is not None:
             return cached
+
+    if _flag(rewrite, "query_rewrite_enabled"):
+        query = await rewrite_query(query, cache=cache)
 
     store = store or get_vector_store()
     rankings: list[list[str]] = []
@@ -219,22 +233,48 @@ async def retrieve(
             best[article_id] = (chunk_id, score)
     ordered = sorted(best.values(), key=lambda item: (-item[1], item[0]))
     if arabic_query:
-        # The fake embeddings score an Arabic query against every chunk, so unrelated articles
-        # surface on a single shared word. Keep the chunks that share as much as the best one does
-        # (two words when two are available, one when only one is), and drop the rest.
-        query_terms = set(tokenize(query))
-        overlap = {cid: len(query_terms & set(tokenize(chunks[cid].text))) for cid, _ in ordered}
-        floor = min(2, max(overlap.values(), default=0))
-        ordered = [(cid, score) for cid, score in ordered if overlap[cid] >= floor]
+        ordered = _prefer_arabic_overlap(ordered, query, chunks)
     results = [_evidence(chunks[cid], score) for cid, score in ordered]
 
     if reranker is not None:
         results = await reranker(query, results)
+    elif _flag(rerank, "retrieval_rerank_enabled"):
+        results = await model_rerank(query, results)
     results = results[:top_k]
 
     if use_cache and reranker is None:
         await _cache_set(cache, key, results)
     return results
+
+
+def _prefer_arabic_overlap(
+    ordered: list[tuple[str, float]], query: str, chunks: dict[str, Chunk]
+) -> list[tuple[str, float]]:
+    """Prefer the chunks that share words with an Arabic question, without shortening the list.
+
+    A fake embedding scores an Arabic query against every chunk, so unrelated articles surface on a
+    single shared word. Keep the chunks that share as much as the best one does (two words when two
+    are available, one when only one is) - but pad back up to MIN_RESULTS, because a one-result
+    answer hides the miss while a near miss in second place does not.
+    """
+    query_terms = set(tokenize(query))
+    overlap = {cid: len(query_terms & set(tokenize(chunks[cid].text))) for cid, _ in ordered}
+    floor = min(2, max(overlap.values(), default=0))
+    kept = [(cid, score) for cid, score in ordered if overlap[cid] >= floor]
+    dropped = [(cid, score) for cid, score in ordered if overlap[cid] < floor]
+    return kept + dropped[: max(0, MIN_RESULTS - len(kept))]
+
+
+def _flag(override: bool | None, setting: str) -> bool:
+    """The caller's choice, else the configured default. Settings are never allowed to fail a search."""
+    if override is not None:
+        return override
+    try:
+        from app.core.config import get_settings
+
+        return bool(getattr(get_settings(), setting, True))
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _safe_default_cache() -> Any | None:

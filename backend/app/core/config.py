@@ -102,6 +102,13 @@ class Settings(BaseSettings):
     # the request that times out: httpx defaults to 5 seconds, too short across regions.
     qdrant_timeout_seconds: int = 120
 
+    # P5-5: the customer's words rarely match the knowledge base vocabulary. Rewrite the question
+    # into it before searching, and let the model choose among the fused candidates. Both are
+    # no-ops with LLM_PROVIDER=fake, so the offline demo and the tests keep the old behaviour.
+    query_rewrite_enabled: bool = True
+    retrieval_rerank_enabled: bool = True
+    retrieval_rerank_candidates: int = 10
+
     approval_required_for_refunds: bool = True
     max_refund_without_approval: float = 0
     tool_timeout_seconds: float = 30
