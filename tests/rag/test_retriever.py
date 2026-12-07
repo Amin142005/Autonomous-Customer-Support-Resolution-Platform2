@@ -222,3 +222,63 @@ async def test_the_rerank_moves_the_chosen_article_to_the_front(store, monkeypat
     )
     assert reranked[0].id == fused[1].id
     assert {item.id for item in reranked} == {item.id for item in fused}
+
+
+async def test_the_rerank_judges_the_customer_question_not_the_rewrite(store, monkeypatch):
+    """The rewrite is a search aid; the rerank must see what the customer actually asked."""
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    seen: dict[str, str] = {}
+
+    class Spy:
+        async def search(self, query, *a, **k):
+            seen["search"] = query
+            return await store.search(query, *a, **k)
+
+        async def list_chunks(self, *a, **k):
+            return await store.list_chunks(*a, **k)
+
+    async def fake_llm(schema, *, system, user, offline, agent="agent"):
+        return StructuredResult(
+            output=schema(query="refund proration billing"),
+            usage=TokenUsage(calls=1),
+            duration_ms=1,
+        )
+
+    async def fake_rerank(query, results, **kwargs):
+        seen["rerank"] = query
+        return results
+
+    monkeypatch.setattr("app.core.llm.call_structured", fake_llm)
+    monkeypatch.setattr("rag.retriever.model_rerank", fake_rerank)
+
+    question = "أنا عايز أعرف الفلوس رجعت ولا لسه يا فندم"
+    await retrieve(question, store=Spy(), use_cache=False, rewrite=True, rerank=True)
+    assert seen["search"] == "refund proration billing"
+    assert seen["rerank"] == question
+
+
+async def test_an_english_question_rewritten_into_arabic_stays_english(store, monkeypatch):
+    """A rewrite must not flip the language the Arabic post-filter thinks the question is in."""
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    called: list[str] = []
+
+    async def fake_llm(schema, *, system, user, offline, agent="agent"):
+        return StructuredResult(
+            output=schema(query="إلغاء الخط"), usage=TokenUsage(calls=1), duration_ms=1
+        )
+
+    def spy_filter(ordered, query, chunks):
+        called.append(query)
+        return ordered
+
+    monkeypatch.setattr("app.core.llm.call_structured", fake_llm)
+    monkeypatch.setattr("rag.retriever._prefer_arabic_overlap", spy_filter)
+
+    await retrieve(
+        "how do I cancel my line", store=store, use_cache=False, rewrite=True, rerank=False
+    )
+    assert called == []

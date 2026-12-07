@@ -174,7 +174,8 @@ async def retrieve(
 
     ``rewrite`` puts the question into the knowledge base's own vocabulary before searching, and
     ``rerank`` lets the model choose among the fused candidates; both default to their setting and
-    are no-ops with the fake provider.
+    are no-ops with the fake provider. The rewrite is for the search only: the Arabic preference and
+    the rerank judge against the question the customer actually asked.
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
@@ -192,6 +193,9 @@ async def retrieve(
         if cached is not None:
             return cached
 
+    # The customer's own words, kept for everything that judges the result. A rewrite is a search
+    # aid: it changes the vocabulary the index is asked about, not the question being answered.
+    original = query
     if _flag(rewrite, "query_rewrite_enabled"):
         query = await rewrite_query(query, cache=cache)
 
@@ -211,7 +215,7 @@ async def retrieve(
 
     scores = heuristic_rerank(query, reciprocal_rank_fusion(rankings), chunks, category_hint)
 
-    arabic_query = has_arabic(query)
+    arabic_query = has_arabic(original)
     best: dict[str, tuple[str, float]] = {}  # article id -> (chunk id, score)
     for chunk_id, score in scores.items():
         chunk = chunks[chunk_id]
@@ -233,13 +237,13 @@ async def retrieve(
             best[article_id] = (chunk_id, score)
     ordered = sorted(best.values(), key=lambda item: (-item[1], item[0]))
     if arabic_query:
-        ordered = _prefer_arabic_overlap(ordered, query, chunks)
+        ordered = _prefer_arabic_overlap(ordered, original, chunks)
     results = [_evidence(chunks[cid], score) for cid, score in ordered]
 
     if reranker is not None:
-        results = await reranker(query, results)
+        results = await reranker(original, results)
     elif _flag(rerank, "retrieval_rerank_enabled"):
-        results = await model_rerank(query, results)
+        results = await model_rerank(original, results)
     results = results[:top_k]
 
     if use_cache and reranker is None:
