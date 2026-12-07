@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     qdrant_url: str = ""
     qdrant_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     qdrant_collection: str = "clouddesk_knowledge"
+    # A Qdrant Cloud cluster sits in one region, and one upsert of the whole knowledge base is
+    # the request that times out: httpx defaults to 5 seconds, too short across regions.
+    qdrant_timeout_seconds: int = 120
 
     approval_required_for_refunds: bool = True
     max_refund_without_approval: float = 0

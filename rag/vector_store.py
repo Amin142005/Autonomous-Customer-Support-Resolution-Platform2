@@ -58,6 +58,12 @@ class VectorStoreService(Protocol):
         ...
 
 
+# A cluster in another region needs more than httpx's 5-second default, and a whole knowledge
+# base must not be written in one request.
+DEFAULT_TIMEOUT_SECONDS = 120
+UPSERT_BATCH_SIZE = 128
+
+
 def size_mismatch_message(collection: str, existing: int, wanted: int) -> str:
     """What to tell the operator when a collection was built by a different embedding model."""
     return (
@@ -134,6 +140,7 @@ class QdrantVectorStore:
         api_key: str = "",
         collection: str = "clouddesk_knowledge",
         embeddings: Embeddings | None = None,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
         try:
             from qdrant_client import AsyncQdrantClient
@@ -141,7 +148,10 @@ class QdrantVectorStore:
             raise RuntimeError("VECTOR_STORE=qdrant needs: uv add qdrant-client") from exc
         self.embeddings: Embeddings = embeddings or FakeEmbeddings()
         self.collection = collection
-        self._client: Any = AsyncQdrantClient(url=url, api_key=api_key or None)
+        self.timeout = timeout
+        self._client: Any = AsyncQdrantClient(
+            url=url, api_key=api_key or None, timeout=timeout
+        )
         self._ready = False
 
     async def _ensure_collection(self) -> None:
@@ -178,8 +188,10 @@ class QdrantVectorStore:
             PointStruct(id=self._point_id(c.id), vector=v, payload=c.to_payload())
             for c, v in zip(chunks, vectors, strict=True)
         ]
-        if points:
-            await self._client.upsert(self.collection, points=points)
+        for start in range(0, len(points), UPSERT_BATCH_SIZE):
+            await self._client.upsert(
+                self.collection, points=points[start : start + UPSERT_BATCH_SIZE]
+            )
         return len(points)
 
     async def search(
@@ -271,6 +283,7 @@ def get_vector_store() -> VectorStoreService:
                 settings.qdrant_api_key.get_secret_value(),
                 settings.qdrant_collection,
                 embeddings,
+                settings.qdrant_timeout_seconds,
             )
         _stores[key] = store
     return store
