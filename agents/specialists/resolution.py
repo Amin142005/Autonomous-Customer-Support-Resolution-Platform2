@@ -3,6 +3,10 @@
 ``plan_actions`` is pure rules, so a model (or an attacker's sentence in a ticket) cannot invent a
 refund. ``_ground_response`` makes sure every troubleshooting step is really in the reply, and
 ``validate_customer_output`` blocks a reply that leaks something before anyone sees it as ready.
+
+The reply speaks one language and carries its own steps: ``steps_in_language`` keeps the step list
+in the reply's language (the article's language must not decide it) and
+``drop_article_references`` removes any sentence that sends the customer to an article instead.
 """
 
 from __future__ import annotations
@@ -33,6 +37,36 @@ from rag.text import has_arabic
 STEP_HEADING_ENGLISH = "Steps to try:"
 STEP_HEADING_ARABIC = (
     "\u0627\u0644\u062e\u0637\u0648\u0627\u062a \u0627\u0644\u0645\u0642\u062a\u0631\u062d\u0629:"
+)
+
+#: Our own material, named: an article, the knowledge base, the help centre (Arabic too).
+_ARTICLE_NOUN = re.compile(
+    r"article|knowledge\s*-?\s*base|help\s+cent(?:re|er)"
+    r"|\u0645\u0642\u0627\u0644"  # article
+    r"|\u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u0645\u0639\u0631\u0641\u0629"  # knowledge base
+    r"|\u0645\u0631\u0643\u0632 \u0627\u0644\u0645\u0633\u0627\u0639\u062f\u0629",  # help centre
+    re.IGNORECASE,
+)
+
+#: The verb that turns it into a pointer: "check the article on ...", not a customer who happens
+#: to write the word "article" about their own work.
+_POINTER_VERB = re.compile(
+    r"\b(?:check|see|read|open|review|follow|visit|refer|look)\b"
+    r"|\u0631\u0627\u062c\u0639|\u0634\u0648\u0641|\u0627\u0642\u0631\u0623|\u0627\u0642\u0631\u0627"
+    r"|\u0627\u0644\u0642\u064a \u0646\u0638\u0631\u0629",  # review, look, read, take a look
+    re.IGNORECASE,
+)
+
+#: Sentence ends for both scripts, so one sentence can be cut out of a paragraph.
+_SENTENCE_END = re.compile(r"(?<=[.!?\u061f])\s+")
+
+#: How a reply signs off. The steps are inserted above this line, never under it: a numbered list
+#: after "Best regards" reads broken to the customer.
+_SIGN_OFF = re.compile(
+    r"^[ \t]*(?:(?:best|kind|warm)\s+regards|regards|sincerely|many\s+thanks|thanks)\b"
+    r"|^[ \t]*\u0645\u0639 \u062a\u062d\u064a\u0627\u062a\u0646\u0627"  # with our regards
+    r"|^[ \t]*\u062a\u062d\u064a\u0627\u062a\u064a",  # my regards
+    re.IGNORECASE | re.MULTILINE,
 )
 
 WITHHELD_REPLY = (
@@ -235,15 +269,50 @@ def plan_actions(
     return actions
 
 
+def steps_in_language(steps: Iterable[str], text: str) -> list[str]:
+    """The steps written in the same script as ``text``: the reply's language decides.
+
+    ``diagnosis.steps`` can come back in the article's language rather than the customer's, and
+    the steps are appended to the reply verbatim, so an English reply could end with an Arabic
+    list (CD-3121). A step in the other script is dropped here rather than shown to the customer.
+    """
+    arabic = has_arabic(text)
+    return [step for step in steps if has_arabic(step) == arabic]
+
+
+def _mentions_article(text: str) -> bool:
+    """True when the sentence points the customer at one of our articles, not merely names one."""
+    return bool(_ARTICLE_NOUN.search(text) and _POINTER_VERB.search(text))
+
+
+def drop_article_references(reply: str) -> str:
+    """Remove the sentences that point the customer at an article instead of giving the steps."""
+    kept_lines: list[str] = []
+    for line in reply.splitlines():
+        if not _mentions_article(line):
+            kept_lines.append(line)
+            continue
+        kept = [
+            part
+            for part in _SENTENCE_END.split(line)
+            if part.strip() and not _mentions_article(part)
+        ]
+        if kept:
+            kept_lines.append(" ".join(part.strip() for part in kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
+
+
 def _ground_response(reply: str, steps: Iterable[str]) -> str:
     """Every step given here must appear in the reply; append any the model left out.
 
-    Callers pass ``customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]``: this text goes to the
-    customer, so a step that only the support team can carry out must not be added back in, and
-    the list stays short. The heading follows the reply's language, so an Arabic reply does not
-    end with an English "Steps to try:" label.
+    Callers pass ``customer_safe_steps(diagnosis.steps)``: this text goes to the customer, so a
+    step that only the support team can carry out must not be added back in, and the list stays
+    short. The steps are also filtered to the reply's language first, so an English reply never
+    ends with an Arabic list, and the heading follows the reply's language, so an Arabic reply
+    does not end with an English "Steps to try:" label. The list goes above the sign-off, because
+    a numbered list under "Best regards" reads broken.
     """
-    missing = [s for s in steps if s.lower() not in reply.lower()]
+    missing = [s for s in steps_in_language(steps, reply) if s.lower() not in reply.lower()]
     if not missing:
         return reply
     room = MAX_REPLY_STEPS - count_list_lines(reply)
@@ -251,8 +320,12 @@ def _ground_response(reply: str, steps: Iterable[str]) -> str:
         return reply
     missing = missing[:room]
     heading = STEP_HEADING_ARABIC if has_arabic(reply) else STEP_HEADING_ENGLISH
-    extra = "\n".join(f"- {s}" for s in missing)
-    return f"{reply.rstrip()}\n\n{heading}\n{extra}"
+    block = f"{heading}\n" + "\n".join(f"- {s}" for s in missing)
+    sign_off = _SIGN_OFF.search(reply)
+    if sign_off is None:
+        return f"{reply.rstrip()}\n\n{block}"
+    body, closing = reply[: sign_off.start()].rstrip(), reply[sign_off.start() :].strip()
+    return f"{body}\n\n{block}\n\n{closing}"
 
 
 def _first_name(context: CustomerContext) -> str:
@@ -288,7 +361,6 @@ class ResolutionAgent:
         injected = scan_for_injection(text).flagged
         incidents = (diagnosis.service_status or {}).get("incidents", [])
         refund = next((a for a in actions if a.tool == "create_refund_request"), None)
-        titles = list(dict.fromkeys(e.title for e in evidence))
 
         def offline() -> ReplyDraft:
             lines = [
@@ -304,7 +376,9 @@ class ResolutionAgent:
                 lines.append(
                     "Because of what you describe, we have passed this to a specialist team who will contact you."
                 )
-            steps = customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]
+            steps = steps_in_language(customer_safe_steps(diagnosis.steps), "\n".join(lines))[
+                :MAX_REPLY_STEPS
+            ]
             if steps:
                 numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
                 lines += ["", "Here is what we suggest:", *numbered]
@@ -327,9 +401,12 @@ class ResolutionAgent:
                 internal_notes=" ".join(notes),
             )
 
+        # Article titles stay out of the reply prompt: the reply carries the steps, and the
+        # citations are already in the plan. A title in the facts is what the model quoted back
+        # to the customer as "check the article on ..." (CD-3121).
         facts = (
             f"Customer first name: {_first_name(context)}. Category: {classification.category.value}. "
-            f"Steps: {' | '.join(diagnosis.steps)}. Articles: {'; '.join(titles) or 'none'}."
+            f"Steps: {' | '.join(diagnosis.steps)}."
         )
         result = await call_structured(
             ReplyDraft,
@@ -339,8 +416,10 @@ class ResolutionAgent:
             agent="resolution",
         )
         draft = result.output
-        intended = customer_safe_steps(diagnosis.steps)[:MAX_REPLY_STEPS]
-        reply = shorten_reply(_ground_response(draft.customer_reply, intended))
+        intended = customer_safe_steps(diagnosis.steps)
+        reply = shorten_reply(
+            _ground_response(drop_article_references(draft.customer_reply), intended)
+        )
 
         validation = validate_customer_output(
             reply,

@@ -67,7 +67,10 @@ SUMMARY_PROMPT = (
 DIAGNOSIS_PROMPT = (
     "Task: list the probable causes (most likely first) and numbered troubleshooting steps a "
     "support agent can follow. Use only the evidence and facts provided. Write the causes and the "
-    "steps in the language the customer wrote in, so the reply can reuse them unchanged."
+    "steps in the language the customer wrote in, so the reply can reuse them unchanged. The "
+    "article is often written in another language, or in two languages side by side: take the "
+    "steps from the part written in the customer's language, and when there is no such part, "
+    "translate the steps into the customer's language instead of copying them across."
 )
 REPLY_PROMPT = (
     "Task: draft a short, polite customer reply, plus a one-line plan summary and internal notes. "
@@ -78,12 +81,15 @@ REPLY_PROMPT = (
     "only the troubleshooting steps the customer can carry out themselves. Never put "
     "our own work in the reply: no approval, no refund we process, no escalation or hand-over to a "
     "team, no assigning or routing the ticket, and never tell the customer we are escalating. "
-    "Put that in internal_notes instead. Cite knowledge articles by title only. Never include "
-    "URLs, internal paths, secrets or other customers' data. Do not promise refunds; a person "
-    "approves them. Write customer_reply in the language the customer used: an Arabic ticket gets "
-    "an Arabic reply even though these instructions are in English, and an article title you cite "
-    "is given in Arabic when the article has an Arabic title. Keep summary and internal_notes in "
-    "English for the support team."
+    "Put that in internal_notes instead. Give the customer the steps themselves: never mention an "
+    "article, its title, a knowledge base or where the steps came from, because the customer "
+    "cannot open our articles and a reply that points at one helps nobody. Never include URLs, "
+    "internal paths, secrets or other customers' data. Do not promise refunds; a person approves "
+    "them. Write customer_reply in the language the customer used: an Arabic ticket gets an Arabic "
+    "reply even though these instructions are in English. Every numbered step is in that same "
+    "language: the steps may come from an article written in another language, so they are "
+    "translated, never pasted, and an English reply never carries Arabic steps. Keep summary and "
+    "internal_notes in English for the support team."
 )
 ESCALATION_PROMPT = (
     "Task: decide whether a person on another team must take over this ticket. Escalate only "
