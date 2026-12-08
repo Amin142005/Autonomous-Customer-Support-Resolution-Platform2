@@ -27,7 +27,9 @@ ARTICLE = (
 
 
 def test_a_short_reply_is_left_alone():
-    reply = "Hi Ahmed,\n\n- Power cycle the router for 30 seconds\n\nBest regards,\nCloudDesk Support"
+    reply = (
+        "Hi Ahmed,\n\n- Power cycle the router for 30 seconds\n\nBest regards,\nCloudDesk Support"
+    )
     assert shorten_reply(reply) == reply
 
 
@@ -51,12 +53,16 @@ def test_cap_steps_keeps_the_order_and_the_rest_of_the_text():
     text = "Hi,\n\n- one\n- two\n- three\n- four\n\nBye"
     capped = cap_steps(text)
     assert capped.startswith("Hi,") and capped.endswith("Bye")
-    assert [line for line in capped.splitlines() if line.startswith("- ")] == ["- one", "- two", "- three"]
+    assert [line for line in capped.splitlines() if line.startswith("- ")] == [
+        "- one",
+        "- two",
+        "- three",
+    ]
 
 
 def test_a_long_playbook_gives_a_short_reply_with_no_staff_steps():
     playbook = [
-        "Compare seats purchased with seats in use",
+        "Compare what the customer was charged with their plan and the latest invoice",
         "Submit any refund for human approval",
         "Confirm the outcome to the customer",
         "Hand over to the billing team",

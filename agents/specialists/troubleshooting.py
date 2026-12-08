@@ -29,55 +29,70 @@ SERVICE_FOR_CATEGORY: dict[Category, str] = {
 }
 
 #: (probable causes, steps) per category. Deterministic and easy to review.
+#:
+#: This is the OFFLINE fallback: with no model the steps come from here, so every step has to work
+#: for any deployment. Product-specific steps ("seats purchased", "file recovery and version
+#: history", "static IP") used to be here, and on a telecom ticket they read as invented
+#: (the reply-quality eval). The retrieved article sections supply the specifics; a step below may only assume
+#: what any support agent knows: the ticket, the plan and the customer's own numbers.
 PLAYBOOKS: dict[Category, tuple[list[str], list[str]]] = {
     Category.LOGIN_ISSUE: (
-        ["Identity provider or SSO configuration problem", "MFA or password lockout"],
+        [
+            "The sign-in method or the credentials are the problem",
+            "The account is locked or waiting on a verification step",
+        ],
         [
             "Check whether there is an active sign-in incident",
-            "Confirm the sign-in method the user uses (SSO, password or MFA)",
-            "Ask the user to retry in a private window after clearing cookies",
-            "If MFA is locked, follow the backup-code recovery process",
+            "Confirm which sign-in method the customer uses",
+            "Ask the customer to retry in a private window after clearing cookies",
+            "If the account is locked, follow the account recovery process",
         ],
     ),
     Category.BILLING: (
-        ["Seats billed do not match seats in use", "Charge is from a renewal or add-on"],
         [
-            "Compare seats purchased with seats in use",
-            "Review the latest invoice and the refund policy",
-            "Submit any refund for human approval",
+            "The amount charged does not match the plan",
+            "The charge comes from a renewal or an add-on",
+        ],
+        [
+            "Compare what the customer was charged with their plan and the latest invoice",
+            "Check the billing cycle for a duplicate charge",
+            "Send any refund or adjustment for human approval",
             "Confirm the outcome to the customer",
         ],
     ),
     Category.API_FAILURE: (
-        ["Request rate is above the plan limit", "Credentials are invalid or expired"],
         [
-            "Check the plan's API rate limit against the call volume",
+            "Requests are above the plan's rate limit",
+            "The credentials used are invalid or expired",
+        ],
+        [
+            "Check the plan's rate limit against the call volume",
             "Read the Retry-After header on the 429 response",
             "Add exponential backoff and spread calls over a longer window",
         ],
     ),
     Category.WORKSPACE_PERMISSIONS: (
-        ["Sharing is restricted by the plan or the workspace setting"],
+        ["Sharing is restricted by the plan or by the sharing setting"],
         [
-            "Check the plan and the workspace sharing setting",
+            "Check the plan and the sharing setting",
             "Explain what the plan allows",
-            "Offer a view-only guest link or an upgrade if sharing is required",
+            "Offer a view-only link or an upgrade if sharing is required",
         ],
     ),
     Category.STORAGE_QUOTA: (
         ["Storage used is at or near the plan limit"],
         [
             "Compare storage used with the plan limit",
-            "Suggest clearing old file versions",
+            "Suggest removing data the customer no longer needs",
             "Explain the storage add-on or a plan upgrade",
         ],
     ),
     Category.INTEGRATION: (
-        ["The integration connection or target channel changed"],
+        ["The connection or the destination it points at changed"],
         [
-            "Open the integration settings and check the connection",
-            "Reconnect the integration and re-select the channel",
-            "Send a test notification",
+            "Open the connection settings and check the connection",
+            "Reconnect and re-select the destination",
+            "Send a test message",
         ],
     ),
     Category.FEATURE_REQUEST: (
@@ -107,9 +122,10 @@ PLAYBOOKS: dict[Category, tuple[list[str], list[str]]] = {
     Category.OTHER: (
         ["Not enough detail yet to name a cause"],
         [
-            "Ask the customer for the exact error message and time",
-            "Check the file recovery and version history options",
+            "Ask the customer for the exact error message and when it started",
             "Check the status page for active incidents",
+            "Ask which device and connection the customer is using",
+            "Hand over to the right team once the detail points to a known fault",
         ],
     ),
 }

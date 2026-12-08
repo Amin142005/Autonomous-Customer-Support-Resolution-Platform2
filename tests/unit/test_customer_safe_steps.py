@@ -32,8 +32,8 @@ def test_staff_steps_are_dropped(step):
     [
         "Ask the user to retry in a private window after clearing cookies",
         "Add exponential backoff and spread calls over a longer window",
-        "Suggest clearing old file versions",
-        "Reconnect the integration and re-select the channel",
+        "Suggest removing data the customer no longer needs",
+        "Reconnect and re-select the destination",
     ],
 )
 def test_customer_steps_are_kept(step):
