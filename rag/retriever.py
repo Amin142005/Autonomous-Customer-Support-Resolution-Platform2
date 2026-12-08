@@ -30,7 +30,10 @@ CACHE_TTL_SECONDS = 300
 CACHE_PREFIX = "rag:"
 CATEGORY_BOOST = 0.01
 TITLE_BOOST = 0.02
-SNIPPET_CHARS = 240
+# The snippet is what the specialists read, not just the dashboard: a 240-character teaser
+# left the diagnosis writing steps from the article title alone. A chunk is at most
+# CHUNK_SIZE characters, so this keeps the whole retrieved section.
+SNIPPET_CHARS = 900
 # An Arabic post-filter may reorder, but it must not leave a list short enough to hide the miss.
 MIN_RESULTS = 5
 

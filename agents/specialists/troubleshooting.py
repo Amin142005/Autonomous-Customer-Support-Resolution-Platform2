@@ -115,6 +115,24 @@ PLAYBOOKS: dict[Category, tuple[list[str], list[str]]] = {
 }
 
 
+def _excerpts(evidence: list[EvidenceItem] | None) -> str:
+    """The retrieved article sections themselves, titled and cited.
+
+    Only the titles used to be passed, so the steps were written from a title and a playbook
+    rather than from the article (CD-3121, CD-3123). The snippet is the section text, and the
+    citation says which section it came from.
+    """
+    items = evidence or []
+    if not items:
+        return "Knowledge base excerpts: none."
+    blocks = [f"Knowledge base excerpts ({len(items)}), the retrieved article sections:"]
+    blocks += [
+        f"[{index}] {item.title} ({item.source})\n{item.snippet}"
+        for index, item in enumerate(items, start=1)
+    ]
+    return "\n".join(blocks)
+
+
 def _facts_causes(
     category: Category, context: CustomerContext, status: dict | None
 ) -> tuple[list[str], list[str]]:
@@ -160,7 +178,9 @@ class TroubleshootingAgent:
 
         fact_causes, fact_steps = _facts_causes(category, context, status)
         base_causes, base_steps = PLAYBOOKS.get(category, PLAYBOOKS[Category.OTHER])
-        case_steps = next((c.steps for c in (previous_cases or []) if c.category == category.value), [])
+        case_steps = next(
+            (c.steps for c in (previous_cases or []) if c.category == category.value), []
+        )
 
         def offline() -> Diagnosis:
             steps = list(dict.fromkeys([*fact_steps, *base_steps, *case_steps]))[:MAX_STEPS]
@@ -171,10 +191,10 @@ class TroubleshootingAgent:
                 confidence=0.8 if fact_causes else 0.6,
             )
 
-        titles = "; ".join(e.title for e in (evidence or [])) or "none"
         facts = (
-            f"Category: {category.value}. Articles: {titles}. "
-            f"Active incidents: {len((status or {}).get('incidents', []))}."
+            f"Category: {category.value}. "
+            f"Active incidents: {len((status or {}).get('incidents', []))}.\n"
+            f"{_excerpts(evidence)}"
         )
         result = await call_structured(
             Diagnosis,

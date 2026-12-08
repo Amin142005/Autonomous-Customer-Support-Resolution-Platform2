@@ -66,10 +66,11 @@ SUMMARY_PROMPT = (
 )
 DIAGNOSIS_PROMPT = (
     "Task: list the probable causes (most likely first) and numbered troubleshooting steps a "
-    "support agent can follow. Use only the evidence and facts provided. Write the causes and the "
-    "steps in the language the customer wrote in, so the reply can reuse them unchanged. The steps "
-    "are always in the language of the ticket: when the article is written in another language, "
-    "translate its steps into the ticket's language, never copy them across."
+    "support agent can follow. Use only the evidence and facts provided, and base the causes and "
+    "the steps on the article text you are given, not on the article titles. Write the causes and "
+    "the steps in the language the customer wrote in, so the reply can reuse them unchanged. The "
+    "steps are always in the language of the ticket: when the article is written in another "
+    "language, translate its steps into the ticket's language, never copy them across."
 )
 REPLY_PROMPT = (
     "Task: draft a short, polite customer reply, plus a one-line plan summary and internal notes. "
