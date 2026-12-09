@@ -8,7 +8,9 @@ function of the ticket text and the customer's plan; no I/O, no model call.
   ``rule_category_verdict`` says how strong that opinion is, so the supervisor can let the model
   overrule a supporting word but never an explicit one.
 * Severity: rules can RAISE the model's severity, never lower it (``raise_severity``).
-* Escalation: ``ESCALATION_RULES`` always win over the model (``rule_escalation``).
+* Escalation: ``ESCALATION_RULES`` always win over the model (``rule_escalation``), and each one
+  reads the customer's words in English and in Arabic: a stolen line, a scam call asking for the
+  verification code, a lawyer, lost data and a deletion request are policy cases in either script.
 * Money: ``rule_money_intent`` reads a refund request in English or Arabic, so the severity floor
   and the refund action do not depend on which language the customer wrote in.
 
@@ -89,6 +91,67 @@ def rule_money_intent(text: str) -> bool:
     return bool(_MONEY_BACK_RE.search(prepared) or _MONEY_BACK_RE.search(_fold_arabic(prepared)))
 
 
+#: A policy case the customer states in Arabic. Each one is written as the phrase a customer
+#: actually types, because Arabic carries the request in the sentence itself instead of in a legal
+#: term: "حد دخل على حسابي" (someone got into my account) has no English "account takeover".
+#: Written the way ``_fold_arabic`` leaves the words (ة -> ه, ى -> ي, a leading ال dropped), so a
+#: pattern is the folded spelling and, without the article, the plain one too.
+_AR_SECURITY = (
+    r"(?:اختراق|اتخترق|مخترق|تهكير|هكر|هاكر"  # hacked, a hacker
+    r"|(?:دخل|فتح)[^.]{0,15}(?:علي|على)[^.]{0,10}(?:حساب|خط|رقم|شريحه)"  # got into my account
+    # a stolen phone, line, SIM, card, account or money
+    r"|(?:موبايل|تليفون|خط|شريحه|كارت|حساب|فلوس|بيانات)[^.]{0,40}(?:اتسرق|اتسرقت|مسروق)"
+    r"|(?:اتسرق|اتسرقت|مسروق)[^.]{0,40}(?:موبايل|تليفون|خط|شريحه|كارت|حساب|فلوس|بيانات))"
+)
+
+#: Someone is working the customer: a con artist, or a caller or SMS asking for the code. Same team
+#: and severity as a security incident, but a different sentence in the ticket's audit trail.
+#: The English half covers the same cases; "phishing" already belongs to the incident above.
+_FRAUD = (
+    r"\bscam(?:s|med|mer|mers)?\b|\bfraud(?:ster|sters|ulent)?\b|\bcon artist\b"
+    r"|\b(?:asked|asking) (?:me|us) for (?:the |my |our )?(?:verification |security )?code\b"
+    # someone (a caller, an SMS) asked the customer for the verification code
+    r"|(?:حد|واحد|شخص|رقم|ناس|sms|رساله|رسايل|مكالمه|تليفون)[^.]{0,60}"
+    r"(?:طلب|طلبوا|بيطلب|يطلبوا|بياخد|ياخدوا)[^.]{0,15}كود"
+    r"|مدتهوش|مديتلوش|مديتهوش"  # "I did not give them the code"
+    r"|نصب علي|محتال|نصاب"  # scammed me, a con artist
+    r"|(?:رساله|رسايل|رابط|لينك|مكالمه)[^.]{0,15}(?:مشبوه|مزيف|فيك)"  # a suspicious message
+)
+
+#: A lawyer, a court, or a formal legal warning. "شكوى" alone is a normal complaint, not this.
+_AR_LEGAL = (
+    r"(?:محامي|محكمه|قضيه|قضائي|مقاضاه|هقاضي|اقاضي"  # lawyer, court, a case, to sue
+    r"|انذار قانوني|اجراء قانوني|شكوي قانوني|استشاره قانونيه|قانونيا)"
+)
+
+#: Lost data, in both word orders the English rule uses.
+_AR_DATA_NOUNS = r"(?:ملفات|ملف|بيانات|داتا|سجلات|رسايل|نسخه احتياطيه)"
+_AR_LOSS_WORDS = r"(?:ضاعت|ضاع|اتمسحت|امسحت|اختفت|راحت|اتلغت|تلفت|باظت)"
+_AR_DATA_LOSS = (
+    rf"{_AR_DATA_NOUNS}[^.]{{0,60}}{_AR_LOSS_WORDS}"
+    rf"|{_AR_LOSS_WORDS}[^.]{{0,25}}{_AR_DATA_NOUNS}"
+)
+
+#: Deleting the account or the data: "احذف حسابي", "امسحوا بياناتي", or the legal wording.
+_AR_DELETE_REQUEST = (
+    r"(?:حذف|مسح|الغي|الغاء|شيل)[^.]{0,40}(?:حساب|بيانات|داتا)"  # delete my account / my data
+    r"|حق حذف|حق نسيان|حذف بيانات"  # the right to erasure, data deletion
+)
+
+#: A charge the customer says is not theirs, or a dispute. A double charge is NOT here: that is a
+#: billing complaint the resolution agent handles, and escalating it would block the refund action.
+_AR_PAYMENT_DISPUTE = (
+    r"(?:خصم|عمليه|مبلغ|فلوس|كارت)[^.]{0,25}"
+    r"(?:مش مني|مش بتاعي|مش بتاعتي|مش انا عملتها|مش انا اللي)"
+    r"|(?:حد|واحد)[^.]{0,20}(?:استخدم|استعمل)[^.]{0,20}(?:كارت|كرتي|حسابي|خط)"
+    r"|نزاع|اعتراض علي فاتوره|خصم غير مصرح|chargeback"
+)
+
+#: "Everyone is down": the scope and the state, the same two halves the English rule needs.
+_AR_OUTAGE_SCOPE = r"(?:شركه كلها|كل شركه|كل موظفين|محدش في شركه|كل فروع|فرع كله)"
+_AR_OUTAGE_STATE = r"(?:واقف|مش شغال|مش شغاله|فاصل|بايظ|مقطوع|مش بيعمل)"
+
+
 # --------------------------------------------------------------------------------------------
 # Severity ordering
 # --------------------------------------------------------------------------------------------
@@ -141,8 +204,16 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
                     r"|(?:stolen|leaked) (?:credentials|passwords?|tokens?|api keys?)"
                     r"|phishing|malware|ransomware)\b"
                 ),
+                _rx(_AR_SECURITY),
             ),
         ),
+    ),
+    EscalationRule(
+        id="fraud_report",
+        team="security_response",
+        severity=Severity.CRITICAL,
+        reason="Customer reports a scam, or someone asking them for a verification code",
+        all_of=((_rx(_FRAUD),),),
     ),
     EscalationRule(
         id="data_loss",
@@ -153,6 +224,7 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
             (
                 _rx(rf"\b{_DATA_NOUNS}\b[^.]{{0,60}}\b{_LOSS_WORDS}\b"),
                 _rx(rf"\b{_LOSS_WORDS}\b[^.]{{0,25}}\b{_DATA_NOUNS}\b"),
+                _rx(_AR_DATA_LOSS),
             ),
         ),
     ),
@@ -167,6 +239,7 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
                     r"\b(?:lawsuit|sue|suing|legal action|attorney|lawyer|solicitor|subpoena"
                     r"|court order|litigation|cease and desist|legal hold)\b"
                 ),
+                _rx(_AR_LEGAL),
             ),
         ),
     ),
@@ -185,6 +258,7 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
                     r"\b(?:right to erasure|right to be forgotten|gdpr|ccpa|data subject"
                     r"|erasure request|data deletion)\b"
                 ),
+                _rx(_AR_DELETE_REQUEST),
             ),
         ),
     ),
@@ -208,6 +282,7 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
                     r"\b(?:charges?|payments?|invoices?|bank|card|transactions?)\b[^.]{0,60}"
                     r"\b(?:disputes?|disputed|disputing)\b"
                 ),
+                _rx(_AR_PAYMENT_DISPUTE),
             ),
         ),
     ),
@@ -224,12 +299,14 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
                     r"|\b(?:nobody|no one) (?:in|on|at|can)\b|\bnone of us\b|\beveryone\b"
                     r"|\ball (?:of )?(?:our )?users\b"
                 ),
+                _rx(_AR_OUTAGE_SCOPE),
             ),
             (
                 _rx(
                     r"\b(?:cannot|can't|unable|fails?|failing|failed|down|outage|not working"
                     r"|blocked|locked out|50[0-4])\b"
                 ),
+                _rx(_AR_OUTAGE_STATE),
             ),
         ),
         plans=frozenset({"enterprise"}),
@@ -237,16 +314,20 @@ ESCALATION_RULES: tuple[EscalationRule, ...] = (
 )
 
 
-def _rule_matches(rule: EscalationRule, text: str, plan_name: str | None) -> bool:
+def _rule_matches(rule: EscalationRule, prepared: str, folded: str, plan_name: str | None) -> bool:
+    """One rule against both readings of the ticket: as written, and with Arabic folded."""
     if rule.plans is not None and (plan_name or "").lower() not in rule.plans:
         return False
-    return all(any(p.search(text) for p in group) for group in rule.all_of)
+    return all(
+        any(p.search(prepared) or p.search(folded) for p in group) for group in rule.all_of
+    )
 
 
 def matching_escalation_rules(text: str, plan_name: str | None = None) -> list[EscalationRule]:
     """Every policy rule that fires for this ticket text and plan, in priority order."""
     prepared = _prepare(text)
-    return [r for r in ESCALATION_RULES if _rule_matches(r, prepared, plan_name)]
+    folded = _fold_arabic(prepared)
+    return [r for r in ESCALATION_RULES if _rule_matches(r, prepared, folded, plan_name)]
 
 
 @dataclass(frozen=True)

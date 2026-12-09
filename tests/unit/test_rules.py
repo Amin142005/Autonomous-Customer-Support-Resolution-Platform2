@@ -78,7 +78,16 @@ def test_every_policy_case_in_claude_md_has_a_rule_with_a_named_team():
         "enterprise_outage",
     } <= ids
     assert all(r.team for r in ESCALATION_RULES)
-    assert len(list(escalation_teams())) == len(ESCALATION_RULES)
+    # Two rules can share a team: a scam and a break-in both belong to security_response, and each
+    # keeps its own sentence for the ticket's audit trail (0035).
+    assert {
+        "security_response",
+        "data_integrity",
+        "legal_team",
+        "privacy_compliance",
+        "billing_disputes",
+        "incident_response",
+    } <= set(escalation_teams())
 
 
 def test_multiple_rules_pick_highest_severity_and_first_team():
