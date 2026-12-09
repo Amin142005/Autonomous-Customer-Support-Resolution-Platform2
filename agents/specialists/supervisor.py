@@ -23,6 +23,28 @@ from agents.specialists.base import AgentResult, elapsed_ms
 MAX_SUMMARY_CHARS = 160
 
 
+def _decide_category(
+    verdict: rules.CategoryVerdict | None, model_category: Category
+) -> tuple[Category, str]:
+    """Rule and model together, instead of the keyword silently winning every time.
+
+    * No rule has an opinion: the model decides.
+    * Both name the same category: ``rules+model``.
+    * An explicit phrase (``decisive``: "refund", "فاتورة", "اتخصم") or a model that answered
+      ``other`` (no opinion of its own): the rule decides.
+    * A supporting word only ("card", "share", "storage") against a model that named a different
+      real category: the model read the whole ticket, so the model decides. This is the case the
+      old ``rule_category or model.category`` got wrong.
+    """
+    if verdict is None:
+        return model_category, "model"
+    if model_category is verdict.category:
+        return verdict.category, "rules+model"
+    if verdict.decisive or model_category is Category.OTHER:
+        return verdict.category, "rules"
+    return model_category, "model"
+
+
 def one_line(text: str, limit: int = MAX_SUMMARY_CHARS) -> str:
     """Single line, secrets scrubbed, trimmed to ``limit`` characters."""
     clean = " ".join(scrub(text or "").split())
@@ -31,15 +53,16 @@ def one_line(text: str, limit: int = MAX_SUMMARY_CHARS) -> str:
 
 class SupervisorAgent:
     async def understand(self, subject: str, body: str) -> AgentResult[Classification]:
-        """Category plus a one-line summary. A rule that has an opinion decides the category."""
+        """Category plus a one-line summary. The rule and the model decide together."""
         started = time.perf_counter()
-        rule_category = rules.rule_category(f"{subject}\n{body}")
+        text = f"{subject}\n{body}"
+        verdict = rules.rule_category_verdict(text)
 
         def offline() -> Classification:
             return Classification(
-                category=rule_category or rules.DEFAULT_CATEGORY,
+                category=verdict.category if verdict else rules.DEFAULT_CATEGORY,
                 summary=one_line(subject),
-                confidence=0.9 if rule_category else 0.4,
+                confidence=0.9 if verdict else 0.4,
             )
 
         result = await call_structured(
@@ -50,11 +73,13 @@ class SupervisorAgent:
             agent="supervisor.understand",
         )
         model = result.output
+        category, source = _decide_category(verdict, model.category)
         classification = Classification(
-            category=rule_category or model.category,
+            category=category,
             summary=one_line(model.summary) or one_line(subject),
-            confidence=model.confidence,
-            source="rules" if rule_category else "model",
+            # Two independent readings agreeing is stronger evidence than either one alone.
+            confidence=model.confidence if source == "model" else max(model.confidence, 0.9),
+            source=source,
         )
         return AgentResult(classification, result.usage, elapsed_ms(started))
 

@@ -50,7 +50,7 @@ class Classification(BaseModel):
     category: Category
     summary: str = Field(description="One line, no customer data beyond the issue itself")
     confidence: float = Field(ge=0, le=1, default=0.8)
-    source: Literal["rules", "model"] = "model"
+    source: Literal["rules", "model", "rules+model"] = "model"
 
 
 class SeverityAssessment(BaseModel):

@@ -13,7 +13,9 @@ from agents.rules import (
     matching_escalation_rules,
     raise_severity,
     rule_category,
+    rule_category_verdict,
     rule_escalation,
+    rule_money_intent,
     rule_severity,
 )
 
@@ -175,3 +177,80 @@ def test_low_policy_floor_keeps_higher_model_severity():
 def test_no_model_severity_uses_rule_verdict():
     text, plan = TICKETS["CD-1011"]
     assert raise_severity(None, rule_severity(text, plan_name=plan)) is Severity.HIGH
+
+
+# ---- Arabic keywords (0034): the receptionist has to read the ticket the customer wrote --------
+
+ARABIC_BILLING = [
+    "اتخصم مني مرتين",
+    "الفلوس اتخصمت من الكارت مرتين لنفس الفاتورة",
+    "الفاتورة جت أعلى من المعتاد",
+    "شحنت رصيد ومظهرش",
+    "عايز أسترجع فلوسي من الفاتورة الشهرية",
+    "مش فاهم الفاتورة",
+    "عايز أدفع فوري",
+]
+
+
+@pytest.mark.parametrize("text", ARABIC_BILLING)
+def test_arabic_billing_tickets_classify_as_billing(text):
+    assert rule_category(text) is Category.BILLING
+
+
+@pytest.mark.parametrize("text", ["الفاتورة", "فاتورة", "فواتيري", "فاتورتي", "والفاتورة"])
+def test_arabic_invoice_spellings_fold_to_one_keyword(text):
+    assert rule_category(f"مش فاهم {text}") is Category.BILLING
+
+
+def test_arabic_technical_ticket_is_not_billing():
+    assert rule_category("النت فاصل من الصبح والراوتر نوره أحمر") is None
+
+
+def test_the_charger_is_not_a_charge():
+    """الشاحن (charger) must not be read as الشحن (the top-up): the word is not the same word."""
+    assert rule_category("الشاحن مش شغال والموبايل مش بيشحن") is None
+
+
+def test_explicit_words_are_decisive_and_supporting_words_are_not():
+    assert rule_category_verdict("I want a refund").decisive is True
+    assert rule_category_verdict("Our card reader stopped scanning badges").decisive is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I want a refund for last month",
+        "عايز أسترجع فلوسي",
+        "الفلوس اتخصمت مرتين وعايز الفلوس الزيادة ترجع",
+        "لو سمحت رجعلي المبلغ",
+    ],
+)
+def test_money_intent_reads_both_languages(text):
+    assert rule_money_intent(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "الفاتورة جت أعلى من المعتاد",
+        "شحنت رصيد ومظهرش",
+        "النت فاصل من الصبح",
+        "The dashboard feels slow today",
+    ],
+)
+def test_money_intent_ignores_complaints_that_do_not_ask_for_money_back(text):
+    assert rule_money_intent(text) is False
+
+
+def test_arabic_refund_request_raises_the_severity_floor():
+    verdict = rule_severity("عايز أسترجع فلوسي من الفاتورة", Category.BILLING)
+    assert verdict.matched and verdict.severity is Severity.MEDIUM
+    assert "refund_request" in verdict.rule_ids
+
+
+def test_english_rules_still_see_english_tickets():
+    assert rule_category("I want a refund") is Category.BILLING
+    assert rule_category("The dashboard feels slow today") is None
+    assert rule_severity(TICKETS["CD-1002"][0], plan_name=TICKETS["CD-1002"][1]).severity is (
+        Severity.MEDIUM
+    )

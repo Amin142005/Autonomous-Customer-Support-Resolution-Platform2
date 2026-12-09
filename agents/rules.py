@@ -4,12 +4,17 @@
 probability. The model adds judgement only where no rule applies. Everything below is a pure
 function of the ticket text and the customer's plan; no I/O, no model call.
 
-* Category: ``rule_category`` returns a category or ``None`` (no opinion).
+* Category: ``rule_category`` returns a category or ``None`` (no opinion), and
+  ``rule_category_verdict`` says how strong that opinion is, so the supervisor can let the model
+  overrule a supporting word but never an explicit one.
 * Severity: rules can RAISE the model's severity, never lower it (``raise_severity``).
 * Escalation: ``ESCALATION_RULES`` always win over the model (``rule_escalation``).
+* Money: ``rule_money_intent`` reads a refund request in English or Arabic, so the severity floor
+  and the refund action do not depend on which language the customer wrote in.
 
 All matching runs on text with injected instructions stripped out, so a sentence aimed at the
-model cannot steer a rule.
+model cannot steer a rule. Arabic is matched on the folded form (``_fold_arabic``), the same one
+``rag.text`` gives the search index, so one keyword covers its spellings.
 """
 
 from __future__ import annotations
@@ -20,6 +25,8 @@ from dataclasses import dataclass
 
 from app.core.guardrails import strip_injection
 from app.schemas.common import Category, Severity
+
+from rag.text import has_arabic, normalize
 
 # --------------------------------------------------------------------------------------------
 # Text preparation
@@ -34,6 +41,52 @@ def _prepare(text: str) -> str:
 
 def _rx(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern)
+
+
+def _fold_arabic(prepared: str) -> str:
+    """The prepared text with every Arabic word folded the way the search index folds it.
+
+    One folding rule for the whole repo (``rag.text.normalize``): أ إ آ become ا, ة becomes ه,
+    ى becomes ي, a leading conjunction and ال are dropped. That is what lets one keyword cover
+    "الفاتورة", "فاتورة" and "فاتورتي". Text without Arabic comes back untouched.
+    """
+    if not has_arabic(prepared):
+        return prepared
+    return " ".join(normalize(word) for word in prepared.split(" "))
+
+
+# --------------------------------------------------------------------------------------------
+# Arabic keywords
+# --------------------------------------------------------------------------------------------
+
+#: Written already folded, exactly as ``_fold_arabic`` leaves a word: "الفاتورة" arrives as
+#: "فاتوره". Stems rather than whole words, because Arabic glues its pronouns, plurals and
+#: prepositions onto the word: "فاتور" covers فاتورة, فاتورتي and الفاتورة.
+_AR_BILLING = (
+    r"(?:فاتور|فواتير"  # invoice, invoices
+    r"|خصم"  # charge, deduction, discount
+    r"|فلوس|مبلغ|رصيد"  # money, amount, balance
+    r"|دفع"  # paid, payment
+    r"|شحنت|اشحن"  # topped up, top up (بيشحن is a charger charging, so the bare stem stays out)
+    r"|استرجاع|استرجع|مرتجع"  # refund
+    r"|فودافون كاش)"  # the wallet people pay with
+)
+
+#: What the customer says when money has to move back to them. Used for the severity floor and
+#: for the refund action, so it must stay about money going back, not about any complaint.
+_MONEY_BACK = (
+    r"(?:refunds?"  # English
+    r"|استرجاع|استرجع|مرتجع"  # refund
+    r"|فلوسي|ارجعلي|ترجعلي|رجعلي"  # my money / give it back to me
+    r"|(?:فلوس|مبلغ|رصيد)[^.]{0,30}(?:ترجع|يرجع|رجع))"  # "the money should come back"
+)
+_MONEY_BACK_RE = re.compile(_MONEY_BACK)
+
+
+def rule_money_intent(text: str) -> bool:
+    """True when the ticket asks for money back, in English or in Arabic."""
+    prepared = _prepare(text)
+    return bool(_MONEY_BACK_RE.search(prepared) or _MONEY_BACK_RE.search(_fold_arabic(prepared)))
 
 
 # --------------------------------------------------------------------------------------------
@@ -242,6 +295,7 @@ _CATEGORY_RULES: tuple[tuple[Category, tuple[tuple[re.Pattern[str], int], ...]],
         Category.BILLING,
         (
             (_rx(r"\b(?:refunds?|chargebacks?|invoices?|billing)\b"), 3),
+            (_rx(_AR_BILLING), 3),
             (_rx(r"\b(?:charge[ds]?|payments?|credit card|card|bank|price|pricing)\b"), 2),
             (_rx(r"\b(?:dispute[ds]?|disputing|subscription cost)\b"), 2),
         ),
@@ -322,17 +376,42 @@ _CATEGORY_RULES: tuple[tuple[Category, tuple[tuple[re.Pattern[str], int], ...]],
 
 DEFAULT_CATEGORY = Category.OTHER
 
+#: One pattern worth this much is an explicit statement of the problem ("refund", "فاتورة");
+#: anything less is a supporting word ("card", "share") that on its own can point at the wrong
+#: category, so the model is allowed to overrule it (see ``SupervisorAgent``).
+DECISIVE_WEIGHT = 3
+
+
+@dataclass(frozen=True)
+class CategoryVerdict:
+    """What the category rules saw: the winning category, its score and whether it is explicit."""
+
+    category: Category
+    score: int
+    decisive: bool
+
+
+def rule_category_verdict(text: str) -> CategoryVerdict | None:
+    """Best keyword match with its strength, or ``None`` when no rule has an opinion."""
+    prepared = _prepare(text)
+    folded = _fold_arabic(prepared)
+    best: CategoryVerdict | None = None
+    for category, patterns in _CATEGORY_RULES:
+        score = 0
+        decisive = False
+        for pattern, weight in patterns:
+            if pattern.search(prepared) or pattern.search(folded):
+                score += weight
+                decisive = decisive or weight >= DECISIVE_WEIGHT
+        if score and (best is None or score > best.score):  # ties keep the earlier category
+            best = CategoryVerdict(category=category, score=score, decisive=decisive)
+    return best
+
 
 def rule_category(text: str) -> Category | None:
     """Best keyword match, or ``None`` when no rule has an opinion (the model decides)."""
-    prepared = _prepare(text)
-    best: Category | None = None
-    best_score = 0
-    for category, patterns in _CATEGORY_RULES:
-        score = sum(weight for pattern, weight in patterns if pattern.search(prepared))
-        if score > best_score:  # strict: ties keep the earlier (higher-priority) category
-            best, best_score = category, score
-    return best
+    verdict = rule_category_verdict(text)
+    return verdict.category if verdict else None
 
 
 # --------------------------------------------------------------------------------------------
@@ -367,7 +446,7 @@ def rule_severity(
         floors.append((rule.severity, rule.reason, rule.id))
     if _HIGH_SIGNALS.search(prepared):
         floors.append((Severity.HIGH, "Customer signals urgency or a deadline", "urgency"))
-    if category is Category.BILLING and re.search(r"\brefunds?\b", prepared):
+    if category is Category.BILLING and rule_money_intent(text):
         floors.append((Severity.MEDIUM, "Refund request moves money", "refund_request"))
     if category is Category.FEATURE_REQUEST:
         floors.append((Severity.LOW, "Feature requests are low severity by policy", "feature"))

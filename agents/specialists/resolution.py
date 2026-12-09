@@ -230,7 +230,7 @@ def plan_actions(
 
     sub = context.subscription or {}
     lowered = rules._prepare(text)
-    if category is Category.BILLING and re.search(r"\brefunds?\b", lowered):
+    if category is Category.BILLING and rules.rule_money_intent(text):
         unused = int(sub.get("seats_purchased", 0)) - int(sub.get("seats_used", 0))
         amount = round(unused * float(sub.get("seat_price", 0)), 2)
         if unused > 0 and amount > 0:
