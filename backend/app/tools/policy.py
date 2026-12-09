@@ -11,6 +11,7 @@ NO_APPROVAL_TOOLS = frozenset(
         "get_customer",
         "get_subscription",
         "get_ticket_history",
+        "list_recent_charges",
         "search_docs",
         "check_service_status",
         "update_ticket",

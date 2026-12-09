@@ -11,6 +11,7 @@ from app.repositories import (
     TicketRepository,
 )
 from app.tools.base import tool_session
+from integrations.factory import get_billing
 from rag.retriever import retrieve
 
 
@@ -85,6 +86,23 @@ async def get_ticket_history(
 
 
 @tool
+async def list_recent_charges(
+    customer_id: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """List what billing charged this customer (newest first): amount, currency, period, status.
+
+    The customer is looked up first: billing knows the billing account, not the support id.
+    """
+    async with tool_session() as session:
+        customer = await CustomerRepository(session).get(customer_id)
+        if customer is None:
+            raise LookupError(f"customer not found: {customer_id}")
+        account = customer.email
+    charges = await get_billing().list_charges(account=account, since=since, until=until)
+    return {"charges": charges}
+
+
+@tool
 async def search_docs(query: str, category: str | None = None, top_k: int = 3) -> dict[str, Any]:
     """Search the knowledge base (semantic plus keyword) and return cited evidence."""
     evidence = await retrieve(query, category_hint=category, top_k=max(1, min(top_k, 10)))
@@ -116,6 +134,7 @@ READ_ONLY_TOOLS = [
     get_customer,
     get_subscription,
     get_ticket_history,
+    list_recent_charges,
     search_docs,
     check_service_status,
 ]

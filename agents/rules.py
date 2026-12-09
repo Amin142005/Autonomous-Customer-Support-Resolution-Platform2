@@ -78,6 +78,8 @@ _AR_BILLING = (
 #: for the refund action, so it must stay about money going back, not about any complaint.
 _MONEY_BACK = (
     r"(?:refunds?"  # English
+    r"|money back|charge ?back|charged (?:me )?twice|double[- ]?charg\w*|duplicate charge"
+    r"|overcharg\w*|(?:give|pay|send|put)[^.]{0,25}back\b"  # "give me back my money"
     r"|استرجاع|استرجع|مرتجع"  # refund
     r"|فلوسي|ارجعلي|ترجعلي|رجعلي"  # my money / give it back to me
     r"|(?:فلوس|مبلغ|رصيد)[^.]{0,30}(?:ترجع|يرجع|رجع))"  # "the money should come back"

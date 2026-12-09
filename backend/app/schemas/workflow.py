@@ -72,6 +72,9 @@ class CustomerContext(BaseModel):
     subscription: dict[str, Any] | None = None
     workspaces: list[dict[str, Any]] = Field(default_factory=list)
     previous_tickets: list[dict[str, Any]] = Field(default_factory=list)
+    #: What billing actually charged this customer, newest first. The refund amount comes from
+    #: these rows, never from the ticket text or the model.
+    charges: list[dict[str, Any]] = Field(default_factory=list)
     memory_notes: list[str] = Field(default_factory=list)
     #: The same notes with their kind and the ticket they came from, so a prompt can use them and
     #: the reply can leave out this ticket's own note.

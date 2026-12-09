@@ -35,6 +35,9 @@ class CustomerAgent:
             {"customer_id": customer_id, "exclude_ticket_id": ticket_id, "limit": 5},
             calls,
         )
+        charges = await run_tool(
+            registry, "list_recent_charges", {"customer_id": customer_id}, calls
+        )
 
         # Workspaces and long-term notes have no tool; they come from a repository and the memory
         # facade. Both are scoped to this one customer.
@@ -57,6 +60,7 @@ class CustomerAgent:
             subscription=subscription.data if subscription.ok else None,
             workspaces=workspaces,
             previous_tickets=(history.data or {}).get("tickets", []) if history.ok else [],
+            charges=(charges.data or {}).get("charges", []) if charges.ok else [],
             memory_notes=[f"{n.kind}: {n.content}" for n in notes],
             memory=[
                 {"kind": n.kind, "content": n.content, "ticket": n.source_ticket_id} for n in notes

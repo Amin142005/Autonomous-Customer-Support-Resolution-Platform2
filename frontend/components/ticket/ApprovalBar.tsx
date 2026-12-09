@@ -5,6 +5,21 @@ import { canDecide } from "@/lib/workflow";
 import type { PlannedAction, WorkflowState } from "@/lib/types";
 
 /**
+ * What a person is approving, in their words. A refund shows the amount and the charges it came
+ * from, so the decision is about money the approver can check, not about a tool name.
+ */
+function actionLabel(action: PlannedAction): string {
+  if (action.tool !== "create_refund_request") return action.description || action.tool;
+  const amount = Number(action.arguments?.amount ?? 0);
+  return Number.isFinite(amount) && amount > 0 ? `Refund ${amount.toFixed(2)}` : "Refund";
+}
+
+function actionDetail(action: PlannedAction): string {
+  if (action.tool !== "create_refund_request") return "";
+  return String(action.arguments?.reason ?? "");
+}
+
+/**
  * Approve / Reject. Renders ONLY while the approval is pending (CLAUDE.md section 11),
  * and the buttons are disabled for a viewer. The backend enforces the role as well (403).
  */
@@ -35,7 +50,12 @@ export function ApprovalBar({
         {actions
           .filter((a) => a.requires_approval)
           .map((a, i) => (
-            <li key={i}>{a.description || a.tool}</li>
+            <li key={i}>
+              {actionLabel(a)}
+              {actionDetail(a) ? (
+                <span className="block text-xs text-purple-800">{actionDetail(a)}</span>
+              ) : null}
+            </li>
           ))}
       </ul>
       {workflow?.risk?.reasons.length ? (

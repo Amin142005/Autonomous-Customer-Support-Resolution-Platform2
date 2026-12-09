@@ -29,7 +29,7 @@ from app.schemas.workflow import (
 )
 from app.tools import ToolPolicy
 
-from agents import rules
+from agents import money, rules
 from agents.prompts import (
     REPLY_PROMPT,
     build_system,
@@ -237,6 +237,29 @@ def plan_actions(
     sub = context.subscription or {}
     lowered = rules._prepare(text)
     if category is Category.BILLING and rules.rule_money_intent(text):
+        # First the records: two charges for one bill is a refund we can point at, and the amount
+        # is the duplicated charge. Only when the records show no duplicate do we fall back to the
+        # unused-seat arithmetic, and only when that finds nothing do we hand it to a person.
+        duplicate = money.duplicate_charge(context.charges)
+        if duplicate:
+            args = {
+                "customer_id": customer_id,
+                "amount": duplicate["amount"],
+                "reason": money.duplicate_reason(duplicate),
+                "ticket_id": ticket_id,
+            }
+            actions.append(
+                PlannedAction(
+                    tool="create_refund_request",
+                    args=args,
+                    requires_approval=ToolPolicy.requires_approval("create_refund_request", args),
+                    reason=(
+                        f"Charged twice for {duplicate['period']}: one of the two charges is "
+                        "refundable"
+                    ),
+                )
+            )
+            return actions
         unused = int(sub.get("seats_purchased", 0)) - int(sub.get("seats_used", 0))
         amount = round(unused * float(sub.get("seat_price", 0)), 2)
         if unused > 0 and amount > 0:
@@ -254,6 +277,24 @@ def plan_actions(
                     reason=f"{unused} seats billed but not in use",
                 )
             )
+            return actions
+        # A money claim the charge records do not confirm: no refund is planned, and the ticket
+        # goes to the billing team instead of ending as a friendly reply with no action.
+        actions.append(
+            PlannedAction(
+                tool="create_escalation",
+                args={
+                    "ticket_id": ticket_id,
+                    "team": "billing_disputes",
+                    "reason": (
+                        "Customer reports a money problem that the charge records do not confirm"
+                    ),
+                    "severity": severity.value,
+                },
+                requires_approval=ToolPolicy.requires_approval("create_escalation"),
+                reason="Money claim we cannot verify from the charge records",
+            )
+        )
 
     if (
         category is Category.WORKSPACE_PERMISSIONS
@@ -382,6 +423,8 @@ class ResolutionAgent:
         injected = scan_for_injection(text).flagged
         incidents = (diagnosis.service_status or {}).get("incidents", [])
         refund = next((a for a in actions if a.tool == "create_refund_request"), None)
+        duplicate = money.duplicate_charge(context.charges) if refund else None
+        handed_over = next((a for a in actions if a.tool == "create_escalation"), None)
 
         def offline() -> ReplyDraft:
             lines = [
@@ -406,10 +449,23 @@ class ResolutionAgent:
             if steps:
                 numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
                 lines += ["", "Here is what we suggest:", *numbered]
-            if refund:
+            if refund and duplicate:
+                lines.append(
+                    f"Our billing records show two charges of {duplicate['amount']:.2f} "
+                    f"{duplicate['currency']} for the same bill ({duplicate['period']}): "
+                    f"{duplicate['charge_ids'][0]} and {duplicate['charge_ids'][1]}. We have asked "
+                    "for one of them to be refunded. A team member approves it before the money "
+                    "moves, then you will get a confirmation."
+                )
+            elif refund:
                 lines.append(
                     f"We have asked our billing team to review a refund of {refund.args['amount']:.2f} "
                     "for the unused seats. A team member will confirm once it is approved."
+                )
+            elif handed_over:
+                lines.append(
+                    "We could not confirm the charge you mention from the billing records on your "
+                    "account, so we have passed the ticket to our billing team to check it by hand."
                 )
             lines += ["", "Best regards,", "CloudDesk Support"]
             notes = [f"Category {classification.category.value}, severity {severity.value}."]
@@ -444,7 +500,19 @@ class ResolutionAgent:
             f"in another language."
         )
         steps = f"Steps: {' | '.join(diagnosis.steps)}."
-        facts = "\n".join(part for part in (who, steps, known, language_rule) if part)
+        money_fact = ""
+        if refund and duplicate:
+            money_fact = (
+                f"Refund already planned for {duplicate['amount']:.2f} {duplicate['currency']}: "
+                f"two charges for the same bill ({duplicate['period']}). A person approves it "
+                "before the money moves, so do not tell the customer it is done."
+            )
+        elif refund:
+            money_fact = (
+                f"Refund already planned for {refund.args['amount']:.2f} for unused seats. "
+                "A person approves it before the money moves."
+            )
+        facts = "\n".join(part for part in (who, steps, known, money_fact, language_rule) if part)
         result = await call_structured(
             ReplyDraft,
             system=build_system(REPLY_PROMPT),

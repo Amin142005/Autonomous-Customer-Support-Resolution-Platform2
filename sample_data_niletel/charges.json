@@ -1,0 +1,167 @@
+[
+  {
+    "charge_id": "ch_yr_2610",
+    "account": "yasmin.rashed34@example.com",
+    "amount": 500.0,
+    "currency": "EGP",
+    "period": "2026-10",
+    "charged_at": "2026-10-03",
+    "status": "succeeded",
+    "description": "فاتورة شهر أكتوبر",
+    "provider_ref": "pay_1a20"
+  },
+  {
+    "charge_id": "ch_yr_2611a",
+    "account": "yasmin.rashed34@example.com",
+    "amount": 500.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-03",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_1a21"
+  },
+  {
+    "charge_id": "ch_yr_2611b",
+    "account": "yasmin.rashed34@example.com",
+    "amount": 500.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-03",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_1a22"
+  },
+  {
+    "charge_id": "ch_la_2610",
+    "account": "laila.abdelaziz35@example.com",
+    "amount": 800.0,
+    "currency": "EGP",
+    "period": "2026-10",
+    "charged_at": "2026-10-05",
+    "status": "succeeded",
+    "description": "فاتورة شهر أكتوبر",
+    "provider_ref": "pay_2b30"
+  },
+  {
+    "charge_id": "ch_la_2611",
+    "account": "laila.abdelaziz35@example.com",
+    "amount": 800.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-05",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_2b31"
+  },
+  {
+    "charge_id": "ch_ae_2610",
+    "account": "ali.eissa7@example.com",
+    "amount": 550.0,
+    "currency": "EGP",
+    "period": "2026-10",
+    "charged_at": "2026-10-08",
+    "status": "succeeded",
+    "description": "فاتورة شهر أكتوبر",
+    "provider_ref": "pay_3c40"
+  },
+  {
+    "charge_id": "ch_ae_2611",
+    "account": "ali.eissa7@example.com",
+    "amount": 550.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-08",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_3c41"
+  },
+  {
+    "charge_id": "ch_dp_2611",
+    "account": "info@delta-pharmacy.example.com",
+    "amount": 12500.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-01",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_4d50"
+  },
+  {
+    "charge_id": "ch_ss_2611",
+    "account": "info@sphinx-software.example.com",
+    "amount": 20000.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-02",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_5e60"
+  },
+  {
+    "charge_id": "ch_mz_2610",
+    "account": "mohamed.zaki2@example.com",
+    "amount": 350.0,
+    "currency": "EGP",
+    "period": "2026-10",
+    "charged_at": "2026-10-20",
+    "status": "succeeded",
+    "description": "فاتورة شهر أكتوبر",
+    "provider_ref": "pay_6f70"
+  },
+  {
+    "charge_id": "ch_mz_2611",
+    "account": "mohamed.zaki2@example.com",
+    "amount": 350.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-20",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_6f71"
+  },
+  {
+    "charge_id": "ch_kh_2610",
+    "account": "karim.hamza45@example.com",
+    "amount": 350.0,
+    "currency": "EGP",
+    "period": "2026-10",
+    "charged_at": "2026-10-15",
+    "status": "refunded",
+    "description": "فاتورة شهر أكتوبر",
+    "provider_ref": "pay_7a80"
+  },
+  {
+    "charge_id": "ch_kh_2611",
+    "account": "karim.hamza45@example.com",
+    "amount": 350.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-15",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_7a81"
+  },
+  {
+    "charge_id": "ch_fz_2611",
+    "account": "fatma.zaki32@example.com",
+    "amount": 550.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-12",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_8b90"
+  },
+  {
+    "charge_id": "ch_hr_2611",
+    "account": "hana.rizk36@example.com",
+    "amount": 350.0,
+    "currency": "EGP",
+    "period": "2026-11",
+    "charged_at": "2026-11-07",
+    "status": "succeeded",
+    "description": "فاتورة شهر نوفمبر",
+    "provider_ref": "pay_9c01"
+  }
+]

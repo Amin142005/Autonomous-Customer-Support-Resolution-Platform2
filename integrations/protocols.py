@@ -9,6 +9,11 @@ from typing import Any, Protocol, runtime_checkable
 
 @runtime_checkable
 class BillingService(Protocol):
+    async def list_charges(
+        self, *, account: str, since: str | None = None, until: str | None = None
+    ) -> list[dict[str, Any]]:
+        """What billing actually charged this billing account, newest first. Read-only."""
+
     async def create_refund(
         self, *, customer_id: str, amount: float, currency: str, reason: str
     ) -> dict[str, Any]:

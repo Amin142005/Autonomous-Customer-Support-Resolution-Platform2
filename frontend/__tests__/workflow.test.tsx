@@ -133,6 +133,23 @@ describe("ApprovalBar", () => {
     expect(onApprove).toHaveBeenCalledOnce();
     expect(onReject).toHaveBeenCalledOnce();
   });
+
+  it("shows the amount and the charges behind a refund", () => {
+    const refund = [
+      {
+        tool: "create_refund_request",
+        arguments: {
+          amount: 54,
+          reason: "Duplicate charge: ch_ks_2611a and ch_ks_2611b for 2026-11 (USD 54.00)",
+        },
+        requires_approval: true,
+        description: "Charged twice for 2026-11: one of the two charges is refundable",
+      },
+    ];
+    render(<ApprovalBar {...props} actions={refund} workflow={pending} allowed />);
+    expect(screen.getByText("Refund 54.00")).toBeInTheDocument();
+    expect(screen.getByText(/ch_ks_2611a/)).toBeInTheDocument();
+  });
 });
 
 describe("ReplyComposer", () => {

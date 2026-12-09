@@ -104,11 +104,13 @@ async def test_customer_context_loads_everything_with_no_model_call(ticket, regi
         "get_customer",
         "get_subscription",
         "get_ticket_history",
+        "list_recent_charges",
     }
     assert ctx.customer["company"] == "Brightpath Studio"
     assert ctx.subscription["seats_purchased"] == 8 and ctx.subscription["seats_used"] == 5
     assert ctx.workspaces and all("id" in w for w in ctx.workspaces)
     assert all(t.id != p["id"] for p in ctx.previous_tickets)  # the open ticket is excluded
+    assert all(c["account"] == ctx.customer["email"] for c in ctx.charges)  # this account only
 
 
 async def test_customer_agent_rejects_an_unknown_customer(registry, maker):

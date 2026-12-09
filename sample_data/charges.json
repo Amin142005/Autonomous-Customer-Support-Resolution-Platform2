@@ -1,0 +1,145 @@
+[
+  {
+    "charge_id": "ch_nw_2610",
+    "account": "priya.nair@northwind-logistics.example",
+    "amount": 7000.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-01",
+    "status": "succeeded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_7c1a"
+  },
+  {
+    "charge_id": "ch_nw_2611",
+    "account": "priya.nair@northwind-logistics.example",
+    "amount": 7000.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-01",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_7c1b"
+  },
+  {
+    "charge_id": "ch_bp_2610",
+    "account": "marcus.webb@brightpath-studio.example",
+    "amount": 120.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-05",
+    "status": "succeeded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_3d4e"
+  },
+  {
+    "charge_id": "ch_bp_2611",
+    "account": "marcus.webb@brightpath-studio.example",
+    "amount": 120.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-05",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_3d4f"
+  },
+  {
+    "charge_id": "ch_ks_2610",
+    "account": "elena.petrova@kestrel-analytics.example",
+    "amount": 54.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-12",
+    "status": "succeeded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_9a10"
+  },
+  {
+    "charge_id": "ch_ks_2611a",
+    "account": "elena.petrova@kestrel-analytics.example",
+    "amount": 54.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-12",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_9a11"
+  },
+  {
+    "charge_id": "ch_ks_2611b",
+    "account": "elena.petrova@kestrel-analytics.example",
+    "amount": 54.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-12",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_9a12"
+  },
+  {
+    "charge_id": "ch_lm_2610",
+    "account": "diego.alvarez@lumen-photo.example",
+    "amount": 27.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-18",
+    "status": "refunded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_4f20"
+  },
+  {
+    "charge_id": "ch_lm_2611",
+    "account": "diego.alvarez@lumen-photo.example",
+    "amount": 27.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-18",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_4f21"
+  },
+  {
+    "charge_id": "ch_hf_2610",
+    "account": "grace.okafor@harborfinch-law.example",
+    "amount": 600.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-20",
+    "status": "succeeded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_5b30"
+  },
+  {
+    "charge_id": "ch_hf_2611",
+    "account": "grace.okafor@harborfinch-law.example",
+    "amount": 600.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-20",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_5b31"
+  },
+  {
+    "charge_id": "ch_ob_2610",
+    "account": "tomas.lindqvist@orbit-dental.example",
+    "amount": 375.0,
+    "currency": "USD",
+    "period": "2026-10",
+    "charged_at": "2026-10-03",
+    "status": "succeeded",
+    "description": "Monthly bill - October",
+    "provider_ref": "pay_6c40"
+  },
+  {
+    "charge_id": "ch_ob_2611",
+    "account": "tomas.lindqvist@orbit-dental.example",
+    "amount": 375.0,
+    "currency": "USD",
+    "period": "2026-11",
+    "charged_at": "2026-11-03",
+    "status": "succeeded",
+    "description": "Monthly bill - November",
+    "provider_ref": "pay_6c41"
+  }
+]
