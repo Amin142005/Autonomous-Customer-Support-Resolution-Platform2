@@ -30,7 +30,13 @@ from app.schemas.workflow import (
 from app.tools import ToolPolicy
 
 from agents import rules
-from agents.prompts import REPLY_PROMPT, build_system, build_user
+from agents.prompts import (
+    REPLY_PROMPT,
+    build_system,
+    build_user,
+    memory_facts,
+    ticket_history,
+)
 from agents.specialists.base import AgentResult, elapsed_ms
 from rag.text import has_arabic
 
@@ -328,6 +334,21 @@ def _ground_response(reply: str, steps: Iterable[str]) -> str:
     return f"{body}\n\n{block}\n\n{closing}"
 
 
+def _past_issue(context: CustomerContext, ticket_id: str) -> str | None:
+    """The newest earlier issue we remember for this customer, or ``None``.
+
+    The memory notes are written after every run, so this ticket's own note is filtered out by the
+    ticket it came from: otherwise the customer is told they were in touch before about the very
+    thing they are writing about now.
+    """
+    for note in context.memory:
+        if note.get("kind") == "past_issue" and note.get("ticket") != ticket_id:
+            content = (note.get("content") or "").strip()
+            if content:
+                return content
+    return None
+
+
 def _first_name(context: CustomerContext) -> str:
     return (context.customer.get("name") or "there").split()[0]
 
@@ -368,6 +389,9 @@ class ResolutionAgent:
                 "",
                 f"Thanks for getting in touch about: {classification.summary}",
             ]
+            past = _past_issue(context, ticket_id)
+            if past:
+                lines.append(f"We can see you contacted us before about: {past}")
             if incidents:
                 lines.append(
                     f"We are aware of an active incident ({incidents[0]['title']}) and are working on it."
@@ -409,17 +433,22 @@ class ResolutionAgent:
         # (CD-3123).
         reply_arabic = has_arabic(f"{subject}\n{body}")
         language = "Arabic" if reply_arabic else "English"
-        facts = (
-            f"Customer first name: {_first_name(context)}. Category: {classification.category.value}. "
-            f"Steps: {' | '.join(diagnosis.steps)}. "
+        known = memory_facts(context)
+        who = (
+            f"Customer first name: {_first_name(context)}. "
+            f"Category: {classification.category.value}."
+        )
+        language_rule = (
             f"Reply language: {language}. The customer wrote in {language}: write customer_reply "
             f"and every numbered step in {language}, even when the steps above or the article are "
             f"in another language."
         )
+        steps = f"Steps: {' | '.join(diagnosis.steps)}."
+        facts = "\n".join(part for part in (who, steps, known, language_rule) if part)
         result = await call_structured(
             ReplyDraft,
             system=build_system(REPLY_PROMPT),
-            user=build_user(subject, body, facts),
+            user=build_user(subject, body, facts, history=ticket_history(context)),
             offline=offline,
             agent="resolution",
         )

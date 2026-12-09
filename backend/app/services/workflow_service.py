@@ -40,6 +40,10 @@ logger = logging.getLogger("clouddesk.workflow")
 
 ACTIVE_RUN = (RunStatus.PENDING.value, RunStatus.RUNNING.value)
 
+#: How much of the conversation a run reads: the last few messages, each cut to this many chars.
+MAX_CONVERSATION_MESSAGES = 6
+MAX_CONVERSATION_CHARS = 600
+
 
 class WorkflowConflictError(RuntimeError):
     """The ticket is waiting on a person or already has a run in progress (HTTP 409)."""
@@ -68,11 +72,39 @@ async def create_run(session: AsyncSession, ticket_ref: str) -> WorkflowRun:
     return run
 
 
+def conversation_of(messages: list[Any], opening: str) -> list[dict[str, Any]]:
+    """The messages sent on the ticket after it was opened, oldest first, the last few only.
+
+    The opening message is stored twice, on the ticket and as its first message, and the run
+    already has it as ``body``: the first customer message that repeats it is dropped, so the
+    agents do not read the same paragraph twice.
+    """
+    later: list[dict[str, Any]] = []
+    opening_seen = False
+    for message in messages:
+        if message.is_internal:
+            continue
+        body = message.body or ""
+        if not opening_seen and message.sender_type == SenderType.CUSTOMER.value:
+            opening_seen = True
+            if body.strip() == (opening or "").strip():
+                continue
+        later.append(
+            {
+                "sender": message.sender_type,
+                "name": message.sender_name,
+                "body": body[:MAX_CONVERSATION_CHARS],
+            }
+        )
+    return later[-MAX_CONVERSATION_MESSAGES:]
+
+
 async def _initial_state(run_id: str) -> dict[str, Any]:
     async with database.session_scope() as session:
         run = await WorkflowRunRepository(session).get(run_id)
         ticket = await TicketRepository(session).get(run.ticket_id)
         customer = await CustomerRepository(session).get(ticket.customer_id)
+        messages = await TicketMessageRepository(session).list_for_ticket(ticket.id)
         return {
             "workflow_id": run.id,
             "ticket_id": ticket.id,
@@ -81,6 +113,9 @@ async def _initial_state(run_id: str) -> dict[str, Any]:
             "plan_name": customer.plan if customer else None,
             "subject": ticket.subject,
             "body": ticket.body,
+            # The conversation the ticket turned into. Without this a run only ever sees the
+            # message the ticket was opened with, so a follow-up got the first answer again.
+            "conversation": conversation_of(messages, ticket.body),
             "approval_status": "not_required",
             "thread_id": run.thread_id,
         }
@@ -209,23 +244,32 @@ async def _auto_send_reply(state: dict[str, Any]) -> None:
     """Post the AI's drafted reply to the customer when a run finished without a human gate.
 
     Reached only by runs that completed: low-risk runs directly, approval runs after a human
-    approved. Escalated and rejected runs are skipped. Re-driving a run is safe: an identical
-    AI message already on the ticket is not posted twice.
+    approved. Escalated and rejected runs are skipped.
     """
     if not get_settings().auto_send_replies:
-        return
-    body = (state.get("final_response") or "").strip()
-    ticket_id = state.get("ticket_id")
-    if not body or not ticket_id:
         return
     if state.get("escalation_required"):
         return
     if state.get("approval_status") not in _AUTO_SENDABLE_APPROVAL:
         return
+    await post_ai_message(state.get("ticket_id") or "", state.get("final_response") or "")
+
+
+async def post_ai_message(ticket_id: str, body: str) -> bool:
+    """Post a reply from the assistant on the ticket, and hold the ticket for the customer.
+
+    The one place that writes an assistant message, so a short conversational answer and a
+    finished workflow reach the customer the same way (same sender, same status, same email).
+    Re-posting is safe: an identical assistant message on the ticket is not added twice. Returns
+    True when a message was posted.
+    """
+    body = (body or "").strip()
+    if not body or not ticket_id:
+        return False
     async with database.session_scope() as session:
         messages = await TicketMessageRepository(session).list_for_ticket(ticket_id)
         if any(m.sender_type == SenderType.SYSTEM.value and m.body == body for m in messages):
-            return
+            return False
         await TicketMessageRepository(session).add(
             ticket_id=ticket_id,
             sender_type=SenderType.SYSTEM.value,
@@ -239,6 +283,7 @@ async def _auto_send_reply(state: dict[str, Any]) -> None:
         await customer_emails.send_ticket_reply_email(
             session, ticket, sender_name=AI_SENDER_NAME, body=body
         )
+    return True
 
 
 async def _fail(run_id: str, exc: Exception) -> None:

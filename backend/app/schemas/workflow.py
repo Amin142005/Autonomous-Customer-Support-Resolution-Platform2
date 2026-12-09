@@ -73,6 +73,9 @@ class CustomerContext(BaseModel):
     workspaces: list[dict[str, Any]] = Field(default_factory=list)
     previous_tickets: list[dict[str, Any]] = Field(default_factory=list)
     memory_notes: list[str] = Field(default_factory=list)
+    #: The same notes with their kind and the ticket they came from, so a prompt can use them and
+    #: the reply can leave out this ticket's own note.
+    memory: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # ---- Knowledge ----------------------------------------------------------------------------

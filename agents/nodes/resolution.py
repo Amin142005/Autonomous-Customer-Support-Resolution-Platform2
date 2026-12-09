@@ -20,6 +20,7 @@ from agents.nodes.common import (
     finish,
     plan_of,
     severity_of,
+    ticket_body,
     tracer_for,
 )
 from agents.risk import assess_risk, choose_route
@@ -48,7 +49,7 @@ async def resolution_planning(state: SupportState) -> dict[str, Any]:
         result = await ResolutionAgent().run(
             ticket_id=state["ticket_id"],
             subject=state["subject"],
-            body=state["body"],
+            body=ticket_body(state),
             classification=classification_of(state),
             severity=severity_of(state),
             context=context_of(state),
@@ -66,7 +67,7 @@ async def risk_check(state: SupportState) -> dict[str, Any]:
     async with tracer.node(RISK):
         severity = severity_of(state)
         result = await EscalationAgent().run(
-            state["subject"], state["body"], state.get("plan_name"), severity
+            state["subject"], ticket_body(state), state.get("plan_name"), severity
         )
         await tracer.llm(RISK, result.usage, result.duration_ms, "escalation judgement")
         decision = result.output

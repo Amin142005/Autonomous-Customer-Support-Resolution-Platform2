@@ -15,7 +15,13 @@ from app.schemas.workflow import (
 )
 from app.tools import ToolRegistry
 
-from agents.prompts import DIAGNOSIS_PROMPT, build_system, build_user
+from agents.prompts import (
+    DIAGNOSIS_PROMPT,
+    build_system,
+    build_user,
+    memory_facts,
+    ticket_history,
+)
 from agents.specialists.base import AgentResult, elapsed_ms, run_tool
 
 MAX_STEPS = 6
@@ -207,15 +213,17 @@ class TroubleshootingAgent:
                 confidence=0.8 if fact_causes else 0.6,
             )
 
+        known = memory_facts(context)
         facts = (
             f"Category: {category.value}. "
             f"Active incidents: {len((status or {}).get('incidents', []))}.\n"
             f"{_excerpts(evidence)}"
+            + (f"\n{known}" if known else "")
         )
         result = await call_structured(
             Diagnosis,
             system=build_system(DIAGNOSIS_PROMPT),
-            user=build_user(subject, body, facts),
+            user=build_user(subject, body, facts, history=ticket_history(context)),
             offline=offline,
             agent="troubleshooting",
         )

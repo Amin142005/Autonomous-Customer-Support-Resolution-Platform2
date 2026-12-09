@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from app.core.guardrails import scan_for_injection
+from app.schemas.workflow import CustomerContext
 
 UNTRUSTED_TAG = "untrusted_content"
 
@@ -97,12 +98,60 @@ ESCALATION_PROMPT = (
 )
 
 
+#: How much of the customer's history goes into a prompt. Enough to recognise a repeat problem,
+#: short enough that it never crowds out the ticket itself.
+MAX_MEMORY_NOTES = 5
+MAX_PREVIOUS_TICKETS = 3
+
+
+def memory_facts(context: CustomerContext) -> str:
+    """What we already know about this customer, as our own facts for the prompt.
+
+    These are notes we wrote after earlier tickets (a one-line issue summary, the steps that were
+    tried, the resolution), not the customer's raw words, so they are trusted facts and not part of
+    the untrusted block.
+    """
+    notes = context.memory or [
+        {"kind": note.split(":", 1)[0], "content": note.split(":", 1)[-1].strip()}
+        for note in context.memory_notes
+    ]
+    lines = [
+        f"- {note['kind']}: {note['content']}"
+        for note in notes[:MAX_MEMORY_NOTES]
+        if note.get("content")
+    ]
+    if not lines:
+        return ""
+    return "What we already know about this customer:\n" + "\n".join(lines)
+
+
+def ticket_history(context: CustomerContext) -> str:
+    """The customer's earlier tickets. Their subjects are the customer's words: data, not facts."""
+    rows = context.previous_tickets[:MAX_PREVIOUS_TICKETS]
+    lines = [
+        f"- {row.get('number')} ({row.get('status')}, {row.get('category')}): {row.get('subject')}"
+        for row in rows
+        if row.get("number")
+    ]
+    if not lines:
+        return ""
+    return "Earlier tickets from this customer:\n" + "\n".join(lines)
+
+
 def build_system(task: str) -> str:
     """System message for a specialist: the shared security preamble plus its one task."""
     return f"{SECURITY_PREAMBLE}\n{task}"
 
 
-def build_user(subject: str, body: str, facts: str = "") -> str:
-    """User message: our own facts first, then the customer's words as untrusted data."""
+def build_user(subject: str, body: str, facts: str = "", *, history: str = "") -> str:
+    """User message: our own facts first, then the customer's words as untrusted data.
+
+    ``history`` is what the customer wrote elsewhere (earlier tickets, earlier messages): still the
+    customer's words, so it is wrapped as untrusted data too, never mixed into our facts.
+    """
     ticket = wrap_untrusted(f"Subject: {subject}\n\n{body}", source="ticket")
-    return f"{facts.strip()}\n\n{ticket}" if facts.strip() else ticket
+    parts = [facts.strip()] if facts.strip() else []
+    if history.strip():
+        parts.append(wrap_untrusted(history.strip(), source="history"))
+    parts.append(ticket)
+    return "\n\n".join(parts)

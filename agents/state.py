@@ -22,6 +22,9 @@ class SupportState(TypedDict, total=False):
     plan_name: str | None
     subject: str
     body: str
+    #: The messages sent on this ticket after it was opened, oldest first: what the customer said
+    #: since, and what we already told them. ``body`` stays the message the ticket was opened with.
+    conversation: list[dict[str, Any]]
 
     # specialist outputs
     classification: dict[str, Any]

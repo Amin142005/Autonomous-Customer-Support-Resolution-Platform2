@@ -8,7 +8,14 @@ from app.core import database
 from app.repositories import TicketRepository
 from app.schemas.common import Category
 
-from agents.nodes.common import classification_of, dump, finish, plan_of, tracer_for
+from agents.nodes.common import (
+    classification_of,
+    dump,
+    finish,
+    plan_of,
+    ticket_body,
+    tracer_for,
+)
 from agents.specialists import SupervisorAgent
 from agents.state import SupportState
 
@@ -20,7 +27,7 @@ SUMMARY = "ticket_summary"
 async def understand_ticket(state: SupportState) -> dict[str, Any]:
     tracer = tracer_for(state)
     async with tracer.node(UNDERSTAND):
-        result = await SupervisorAgent().understand(state["subject"], state["body"])
+        result = await SupervisorAgent().understand(state["subject"], ticket_body(state))
         await tracer.llm(UNDERSTAND, result.usage, result.duration_ms, "classification")
     return finish(UNDERSTAND, {"classification": dump(result.output)}, result.usage)
 
@@ -30,7 +37,7 @@ async def classify_severity(state: SupportState) -> dict[str, Any]:
     async with tracer.node(SEVERITY):
         category = Category(state["classification"]["category"])
         result = await SupervisorAgent().assess_severity(
-            state["subject"], state["body"], category, state.get("plan_name")
+            state["subject"], ticket_body(state), category, state.get("plan_name")
         )
         await tracer.llm(SEVERITY, result.usage, result.duration_ms, "severity")
     assessment = result.output

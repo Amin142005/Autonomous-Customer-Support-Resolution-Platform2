@@ -11,6 +11,7 @@ from agents.nodes.common import (
     dump,
     evidence_of,
     finish,
+    ticket_body,
     tracer_for,
 )
 from agents.specialists import CustomerAgent, KnowledgeAgent, TroubleshootingAgent
@@ -33,7 +34,7 @@ async def knowledge_retrieval(state: SupportState) -> dict[str, Any]:
     tracer = tracer_for(state)
     async with tracer.node(KNOWLEDGE):
         result = await KnowledgeAgent().run(
-            state["subject"], state["body"], category_of(state).value
+            state["subject"], ticket_body(state), category_of(state).value
         )
         await tracer.tool_calls(KNOWLEDGE, result.tool_calls)
     return finish(
@@ -50,7 +51,7 @@ async def troubleshooting(state: SupportState) -> dict[str, Any]:
     async with tracer.node(TROUBLESHOOTING):
         result = await TroubleshootingAgent().run(
             state["subject"],
-            state["body"],
+            ticket_body(state),
             category_of(state),
             context_of(state),
             evidence_of(state),

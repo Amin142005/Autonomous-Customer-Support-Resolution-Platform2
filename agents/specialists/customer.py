@@ -58,5 +58,8 @@ class CustomerAgent:
             workspaces=workspaces,
             previous_tickets=(history.data or {}).get("tickets", []) if history.ok else [],
             memory_notes=[f"{n.kind}: {n.content}" for n in notes],
+            memory=[
+                {"kind": n.kind, "content": n.content, "ticket": n.source_ticket_id} for n in notes
+            ],
         )
         return AgentResult(context, duration_ms=elapsed_ms(started), tool_calls=calls)

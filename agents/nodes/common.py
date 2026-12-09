@@ -19,6 +19,23 @@ from app.schemas.workflow import (
 from agents.state import SupportState
 
 
+def ticket_body(state: SupportState) -> str:
+    """The ticket as the conversation stands now: the original message, then every follow-up.
+
+    Every agent that reads the ticket reads this, not ``state["body"]`` alone: a customer who
+    writes "still down" three hours later has moved the problem on, and a follow-up can even change
+    what the ticket is about.
+    """
+    parts = [state["body"]]
+    for message in state.get("conversation") or []:
+        body = (message.get("body") or "").strip()
+        if not body:
+            continue
+        who = "Customer follow-up" if message.get("sender") == "customer" else "Our reply"
+        parts.append(f"[{who}]\n{body}")
+    return "\n\n".join(part for part in parts if part)
+
+
 def tracer_for(state: SupportState) -> WorkflowTracer:
     return WorkflowTracer(state["workflow_id"], state["ticket_id"])
 

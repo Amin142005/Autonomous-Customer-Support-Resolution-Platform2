@@ -9,6 +9,8 @@ customer gets an answer without any staff member touching the ticket.
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from agents.specialists.small_talk import small_talk_reply
+from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.security import AuthUser, get_current_user
 from app.repositories.people import CustomerRepository
@@ -140,10 +142,18 @@ async def send_my_message(
     )
     if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.WAITING_ON_CUSTOMER.value):
         await TicketRepository(session).set_status(ticket, TicketStatus.IN_PROGRESS)
-    try:
-        await _start_ai(session, background, ticket.id)
-    except workflow_service.WorkflowConflictError:
-        pass  # a run is already in flight for this ticket
+    # "thanks" or "who are you" is not a new problem: running the whole diagnosis for it answers
+    # the old problem again, and would re-classify the ticket from the thank-you. It gets a short
+    # answer, and the ticket keeps the category and summary it already has.
+    short = small_talk_reply(body.body, customer.name if customer else None)
+    if short is not None and get_settings().auto_send_replies:
+        await session.commit()  # the message must be on the ticket before the reply is posted
+        await workflow_service.post_ai_message(ticket.id, short)
+    else:
+        try:
+            await _start_ai(session, background, ticket.id)
+        except workflow_service.WorkflowConflictError:
+            pass  # a run is already in flight for this ticket
     return PortalMessageOut(
         id=message.id,
         sender=message.sender_type,
