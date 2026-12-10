@@ -12,6 +12,7 @@ from agents.nodes.common import (
     classification_of,
     dump,
     finish,
+    latest_customer_message,
     plan_of,
     ticket_body,
     tracer_for,
@@ -27,7 +28,9 @@ SUMMARY = "ticket_summary"
 async def understand_ticket(state: SupportState) -> dict[str, Any]:
     tracer = tracer_for(state)
     async with tracer.node(UNDERSTAND):
-        result = await SupervisorAgent().understand(state["subject"], ticket_body(state))
+        result = await SupervisorAgent().understand(
+            state["subject"], ticket_body(state), focus=latest_customer_message(state)
+        )
         await tracer.llm(UNDERSTAND, result.usage, result.duration_ms, "classification")
     return finish(UNDERSTAND, {"classification": dump(result.output)}, result.usage)
 

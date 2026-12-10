@@ -372,6 +372,10 @@ _CATEGORY_RULES: tuple[tuple[Category, tuple[tuple[re.Pattern[str], int], ...]],
                 3,
             ),
             (_rx(r"\bsuspicious\b|\bunauthori[sz]ed (?:access|log-?ins?|sign-?ins?)\b"), 3),
+            # The Arabic sentence a customer actually types ("حد دخل على حسابي وغير الباسورد").
+            # The policy rule already reads it as a security incident; without it here the category
+            # stayed ``other`` and the reply was built from unrelated articles.
+            (_rx(_AR_SECURITY), 3),
         ),
     ),
     (

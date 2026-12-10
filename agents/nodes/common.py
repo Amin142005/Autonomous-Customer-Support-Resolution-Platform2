@@ -36,6 +36,37 @@ def ticket_body(state: SupportState) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
+def latest_customer_message(state: SupportState) -> str:
+    """The customer's newest message since the ticket was opened, or "" when they have not written.
+
+    The opening message is the ticket itself (``state["body"]``), not a follow-up: it is already
+    the text every agent reads. A follow-up is what the ticket is about now, so it is read first
+    and it decides the category when it says enough to decide.
+    """
+    for message in reversed(state.get("conversation") or []):
+        if message.get("sender") == "customer":
+            body = (message.get("body") or "").strip()
+            if body:
+                return body
+    return ""
+
+
+def customer_text(state: SupportState) -> str:
+    """The customer's own words only: the opening message and their follow-ups, never our replies.
+
+    The deterministic rules read this. Our own reply states the refund in plain words ("We have
+    asked for one of them to be refunded"), so a later run that read the whole conversation took
+    that sentence for a new request and planned the same refund a second time.
+    """
+    parts = [state.get("body") or ""]
+    for message in state.get("conversation") or []:
+        if message.get("sender") == "customer":
+            body = (message.get("body") or "").strip()
+            if body:
+                parts.append(body)
+    return "\n\n".join(part.strip() for part in parts if part.strip())
+
+
 def tracer_for(state: SupportState) -> WorkflowTracer:
     return WorkflowTracer(state["workflow_id"], state["ticket_id"])
 

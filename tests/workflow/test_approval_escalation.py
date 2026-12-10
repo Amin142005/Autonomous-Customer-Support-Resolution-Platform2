@@ -361,3 +361,56 @@ def test_approved_refund_is_a_database_record_with_the_approval_linked(client, a
     refund = next(r for r in rows if r.tool == REFUND_TOOL)
     assert refund.approval_id == approval_id
     assert approval.status == ApprovalStatus.APPROVED.value
+
+
+# ---- 0041: what the customer hears, and the refund that must not be planned twice ------------
+
+
+def _customer_copy_of(client, agent_headers, number: str) -> str:
+    """A fresh ticket with the same words as ``number``, so a run here cannot clash with it."""
+    source = _ticket(client, agent_headers, number)
+    created = client.post(
+        f"{API}/tickets",
+        json={
+            "customer_id": source["customer_id"],
+            "subject": source["subject"],
+            "body": source["body"],
+            "channel": "web",
+        },
+        headers=agent_headers,
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["ticket_number"]
+
+
+def _assistant_messages(client, agent_headers, number: str) -> list[dict]:
+    return [m for m in _ticket(client, agent_headers, number)["messages"] if m["role"] == "system"]
+
+
+def test_an_escalated_run_tells_the_customer_a_person_has_it(client, agent_headers):
+    number = _customer_copy_of(client, agent_headers, "CD-1005")
+    _run(client, agent_headers, number)
+    state = _workflow(client, agent_headers, number)
+    assert state["status"] == "escalated", state
+    replies = _assistant_messages(client, agent_headers, number)
+    assert len(replies) == 1
+    assert "specialist team" in replies[0]["body"]
+    # The drafted reply is not what the customer gets: it can answer a problem the ticket is no
+    # longer about, and the reply prompt keeps our hand-over out of it.
+    assert replies[0]["body"] != state["final_response"]
+
+
+def test_a_second_run_on_the_same_ticket_plans_no_second_refund(client, agent_headers):
+    number, approval_id = _paused(client, agent_headers)
+    approved = client.post(
+        f"{API}/approvals/{approval_id}/approve", json={}, headers=agent_headers
+    )
+    assert approved.status_code == 200, approved.text
+    assert len(_refund_rows(approved.json()["workflow"])) == 1
+
+    _run(client, agent_headers, number)
+    second = _workflow(client, agent_headers, number)
+    assert _refund_rows(second) == []
+    escalation = [a for a in second["actions"] if a["tool"] == "create_escalation"]
+    assert len(escalation) == 1 and escalation[0]["status"] == "executed"
+    assert "already requested" in escalation[0]["arguments"]["reason"]

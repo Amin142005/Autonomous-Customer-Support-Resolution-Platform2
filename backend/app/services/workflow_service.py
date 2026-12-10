@@ -235,24 +235,46 @@ async def _handle_interrupt(run_id: str, state: dict[str, Any], tracer: Workflow
     logger.info("workflow paused for approval", extra={"workflow_id": run_id})
 
 
-AI_SENDER_NAME = "CloudDesk AI"
+def ai_sender_name() -> str:
+    """Who the customer sees as the sender: the company this deployment speaks for."""
+    return f"{get_settings().company_name} AI"
+
 
 _AUTO_SENDABLE_APPROVAL = {"not_required", "approved"}
 
 
-async def _auto_send_reply(state: dict[str, Any]) -> None:
-    """Post the AI's drafted reply to the customer when a run finished without a human gate.
+def _escalation_acknowledgement(state: dict[str, Any]) -> str:
+    """The one message an escalated run sends, built from our own fields (never the draft)."""
+    from agents.specialists.resolution import escalation_acknowledgement
+    from rag.text import has_arabic
 
-    Reached only by runs that completed: low-risk runs directly, approval runs after a human
-    approved. Escalated and rejected runs are skipped.
+    customer = (state.get("customer_context") or {}).get("customer") or {}
+    name = (customer.get("name") or "").strip()
+    summary = ((state.get("classification") or {}).get("summary") or "").strip()
+    arabic = has_arabic(f"{state.get('subject') or ''}\n{state.get('body') or ''}")
+    return escalation_acknowledgement(
+        first_name=name.split()[0] if name else None,
+        summary=summary,
+        arabic=arabic,
+    )
+
+
+async def _auto_send_reply(state: dict[str, Any]) -> None:
+    """Post the AI's reply to the customer when a run finished without a human gate.
+
+    Low-risk runs post the drafted reply, and so do approval runs after a human approved. An
+    escalated run posts the fixed acknowledgement instead: the customer reported a problem and a
+    person is taking it, so they hear that much and nothing more. Rejected approvals land here too.
     """
     if not get_settings().auto_send_replies:
         return
+    ticket_id = state.get("ticket_id") or ""
     if state.get("escalation_required"):
+        await post_ai_message(ticket_id, _escalation_acknowledgement(state))
         return
     if state.get("approval_status") not in _AUTO_SENDABLE_APPROVAL:
         return
-    await post_ai_message(state.get("ticket_id") or "", state.get("final_response") or "")
+    await post_ai_message(ticket_id, state.get("final_response") or "")
 
 
 async def post_ai_message(ticket_id: str, body: str) -> bool:
@@ -273,7 +295,7 @@ async def post_ai_message(ticket_id: str, body: str) -> bool:
         await TicketMessageRepository(session).add(
             ticket_id=ticket_id,
             sender_type=SenderType.SYSTEM.value,
-            sender_name=AI_SENDER_NAME,
+            sender_name=ai_sender_name(),
             body=body,
         )
         tickets = TicketRepository(session)
@@ -281,7 +303,7 @@ async def post_ai_message(ticket_id: str, body: str) -> bool:
         if ticket.status in (TicketStatus.NEW.value, TicketStatus.IN_PROGRESS.value):
             await tickets.set_status(ticket, TicketStatus.WAITING_ON_CUSTOMER)
         await customer_emails.send_ticket_reply_email(
-            session, ticket, sender_name=AI_SENDER_NAME, body=body
+            session, ticket, sender_name=ai_sender_name(), body=body
         )
     return True
 

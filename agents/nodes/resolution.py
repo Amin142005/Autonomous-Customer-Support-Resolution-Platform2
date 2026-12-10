@@ -14,6 +14,7 @@ from app.tools import get_registry
 from agents.nodes.common import (
     classification_of,
     context_of,
+    customer_text,
     diagnosis_of,
     dump,
     evidence_of,
@@ -35,12 +36,31 @@ RISK = "risk_check"
 EXECUTE = "execute_resolution"
 MEMORY = "memory_update"
 
+REFUND_TOOL = "create_refund_request"
+#: A refund that is planned, waiting for a person, or already executed: money is in flight.
+REFUND_IN_FLIGHT = (
+    ActionStatus.PLANNED.value,
+    ActionStatus.AWAITING_APPROVAL.value,
+    ActionStatus.EXECUTED.value,
+)
+
 
 async def _other_customer_markers(customer_id: str) -> list[str]:
     """Names and companies of OTHER customers, used only to block leaks. Never stored in state."""
     async with database.session_scope() as session:
         others = [c for c in await CustomerRepository(session).list_all() if c.id != customer_id]
     return [m for c in others for m in (c.name, c.company) if m]
+
+
+async def _refund_already_requested(ticket_id: str) -> bool:
+    """True when this ticket already carries a refund request, from any of its runs.
+
+    A second run re-reads the same charges, and two charges stay one duplicate, so without this the
+    follow-up run planned the same refund again.
+    """
+    async with database.session_scope() as session:
+        rows = await ResolutionActionRepository(session).list_for_ticket(ticket_id)
+    return any(row.tool == REFUND_TOOL and row.status in REFUND_IN_FLIGHT for row in rows)
 
 
 async def resolution_planning(state: SupportState) -> dict[str, Any]:
@@ -56,6 +76,8 @@ async def resolution_planning(state: SupportState) -> dict[str, Any]:
             diagnosis=diagnosis_of(state),
             evidence=evidence_of(state),
             other_customer_markers=await _other_customer_markers(state["customer_id"]),
+            rule_text=f"{state['subject']}\n{customer_text(state)}",
+            refund_already_requested=await _refund_already_requested(state["ticket_id"]),
         )
         await tracer.llm(PLANNING, result.usage, result.duration_ms, "resolution plan")
     return finish(PLANNING, {"resolution_plan": dump(result.output)}, result.usage)

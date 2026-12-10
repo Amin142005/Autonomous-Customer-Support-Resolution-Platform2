@@ -52,23 +52,43 @@ def one_line(text: str, limit: int = MAX_SUMMARY_CHARS) -> str:
 
 
 class SupervisorAgent:
-    async def understand(self, subject: str, body: str) -> AgentResult[Classification]:
-        """Category plus a one-line summary. The rule and the model decide together."""
+    async def understand(
+        self, subject: str, body: str, focus: str | None = None
+    ) -> AgentResult[Classification]:
+        """Category plus a one-line summary. The rule and the model decide together.
+
+        ``focus`` is the customer's newest message. A follow-up is classified by its own words:
+        a network question inside a money ticket came back as billing, and the reply answered the
+        money, because a keyword in the message the ticket was opened with overruled everything.
+        When the newest message carries no keyword of its own ("still down") the model reads the
+        whole thread, and the rules no longer decide it from an older message.
+        """
         started = time.perf_counter()
         text = f"{subject}\n{body}"
-        verdict = rules.rule_category_verdict(text)
+        follow_up = (focus or "").strip()
+        # A follow-up is classified by its own words, and by the model when it carries no keyword of
+        # its own: falling back to the whole conversation is what let the money message the ticket
+        # was opened with decide a network question. The opening message keeps the old path.
+        verdict = (
+            rules.rule_category_verdict(follow_up)
+            if follow_up
+            else rules.rule_category_verdict(text)
+        )
 
         def offline() -> Classification:
+            # Without a model the summary is the customer's own words: the newest message when
+            # there is one, so a follow-up reply does not open with the problem it followed.
             return Classification(
                 category=verdict.category if verdict else rules.DEFAULT_CATEGORY,
-                summary=one_line(subject),
+                summary=one_line(follow_up or subject),
                 confidence=0.9 if verdict else 0.4,
             )
 
         result = await call_structured(
             Classification,
             system=build_system(CLASSIFY_PROMPT),
-            user=build_user(subject, body),
+            # The newest message goes first, still wrapped as the customer's own words.
+            user=build_user(subject, body, latest=follow_up),
             offline=offline,
             agent="supervisor.understand",
         )

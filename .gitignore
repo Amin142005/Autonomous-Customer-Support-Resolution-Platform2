@@ -56,3 +56,6 @@ tfplan
 *.tfstate
 *.tfstate.*
 .terraform/
+
+# Real-model run reports (scripts/real_model_run.py)
+reports/

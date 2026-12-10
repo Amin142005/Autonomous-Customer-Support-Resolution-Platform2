@@ -145,14 +145,23 @@ def build_system(task: str) -> str:
     return f"{SECURITY_PREAMBLE}\n{task}"
 
 
-def build_user(subject: str, body: str, facts: str = "", *, history: str = "") -> str:
+def build_user(
+    subject: str, body: str, facts: str = "", *, history: str = "", latest: str = ""
+) -> str:
     """User message: our own facts first, then the customer's words as untrusted data.
 
     ``history`` is what the customer wrote elsewhere (earlier tickets, earlier messages): still the
     customer's words, so it is wrapped as untrusted data too, never mixed into our facts.
+    ``latest`` is the customer's newest message on this ticket, given its own block ahead of the
+    thread so a follow-up about a new problem is not read through the problem it followed.
     """
     ticket = wrap_untrusted(f"Subject: {subject}\n\n{body}", source="ticket")
     parts = [facts.strip()] if facts.strip() else []
+    if latest.strip():
+        parts.append(
+            "Newest message from the customer, read this first:\n"
+            + wrap_untrusted(latest.strip(), source="ticket")
+        )
     if history.strip():
         parts.append(wrap_untrusted(history.strip(), source="history"))
     parts.append(ticket)

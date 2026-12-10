@@ -16,6 +16,7 @@ import time
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from app.core.config import get_settings
 from app.core.guardrails import scan_for_injection, validate_customer_output
 from app.core.llm import call_structured
 from app.schemas.common import Category, Severity
@@ -154,6 +155,37 @@ def refund_statement(duplicate: Mapping[str, Any], *, arabic: bool = False) -> s
     ).strip()
 
 
+_ESCALATION_ACK_EN = (
+    "Thanks for getting in touch about: {summary}. We have passed this to a specialist team, "
+    "who will look into it and contact you."
+)
+_ESCALATION_ACK_AR = (
+    "شكراً لتواصلك بخصوص: {summary}. حوّلنا الحالة لفريق متخصص، وهيراجعها ويتواصل معاك."
+)
+
+
+def escalation_acknowledgement(
+    *, first_name: str | None, summary: str, arabic: bool = False
+) -> str:
+    """What the customer hears when a run hands the ticket to a person.
+
+    An escalated run does not send the drafted reply: the reply prompt keeps our hand-over out of
+    it, and the draft can answer a problem the ticket is no longer about. Sending nothing at all
+    left a customer who reported an account takeover with silence, so this sentence is written
+    here from our own fields, and it promises nothing beyond a call back.
+    """
+    company = get_settings().company_name
+    topic = (summary or "your request").strip().rstrip(".")
+    greeting = f"Hi {first_name}," if first_name else "Hi,"
+    if arabic:
+        body = _ESCALATION_ACK_AR.format(summary=topic)
+        closing = f"مع تحياتنا،\nفريق دعم {company}"
+    else:
+        body = _ESCALATION_ACK_EN.format(summary=topic)
+        closing = f"Best regards,\n{company} Support"
+    return f"{greeting}\n\n{body}\n\n{closing}"
+
+
 #: The customer reply is a message, not an article. These caps are applied to the text that is
 #: actually sent, so a model that pastes the knowledge base cannot reach the customer with it.
 MAX_REPLY_STEPS = 3
@@ -241,6 +273,7 @@ def plan_actions(
     classification: Classification,
     severity: Severity,
     context: CustomerContext,
+    refund_already_requested: bool = False,
 ) -> list[PlannedAction]:
     """The actions this ticket may need, decided by rules only.
 
@@ -274,6 +307,27 @@ def plan_actions(
         # First the records: two charges for one bill is a refund we can point at, and the amount
         # is the duplicated charge. Only when the records show no duplicate do we fall back to the
         # unused-seat arithmetic, and only when that finds nothing do we hand it to a person.
+        if refund_already_requested:
+            # This ticket already carries a refund request (planned, waiting for a person or
+            # executed). A second run re-reads the same charges and would plan the same money
+            # again, so it plans none: a person checks what happened to the first request.
+            actions.append(
+                PlannedAction(
+                    tool="create_escalation",
+                    args={
+                        "ticket_id": ticket_id,
+                        "team": "billing_disputes",
+                        "reason": (
+                            "A refund is already requested on this ticket; check the first "
+                            "request before sending money again"
+                        ),
+                        "severity": severity.value,
+                    },
+                    requires_approval=ToolPolicy.requires_approval("create_escalation"),
+                    reason="Refund already requested on this ticket",
+                )
+            )
+            return actions
         duplicate = money.duplicate_charge(context.charges)
         if duplicate:
             args = {
@@ -467,17 +521,25 @@ class ResolutionAgent:
         diagnosis: Diagnosis,
         evidence: list[EvidenceItem],
         other_customer_markers: Iterable[str] = (),
+        rule_text: str | None = None,
+        refund_already_requested: bool = False,
     ) -> AgentResult[ResolutionPlan]:
         started = time.perf_counter()
         text = f"{subject}\n{body}"
+        # The money and policy rules read the customer's own words, not the whole conversation:
+        # our reply states the refund in plain words, and reading it back planned the same refund
+        # again on the next run of the ticket. ``body`` still carries the conversation, so the
+        # reply itself keeps the context of what we already told the customer.
+        ruled_on = text if rule_text is None else rule_text
         actions = plan_actions(
             ticket_id=ticket_id,
-            text=text,
+            text=ruled_on,
             classification=classification,
             severity=severity,
             context=context,
+            refund_already_requested=refund_already_requested,
         )
-        policy = rules.rule_escalation(text, context.customer.get("plan"))
+        policy = rules.rule_escalation(ruled_on, context.customer.get("plan"))
         injected = scan_for_injection(text).flagged
         incidents = (diagnosis.service_status or {}).get("incidents", [])
         refund = next((a for a in actions if a.tool == "create_refund_request"), None)
@@ -518,8 +580,11 @@ class ResolutionAgent:
                 lines.append(
                     "We could not confirm the charge you mention from the billing records on your "
                     "account, so we have passed the ticket to our billing team to check it by hand."
+                    if not refund_already_requested
+                    else "A refund on this ticket is already with our billing team, so we have "
+                    "asked them to check what happened to it."
                 )
-            lines += ["", "Best regards,", "CloudDesk Support"]
+            lines += ["", "Best regards,", f"{get_settings().company_name} Support"]
             notes = [f"Category {classification.category.value}, severity {severity.value}."]
             if injected:
                 notes.append(
@@ -551,7 +616,10 @@ class ResolutionAgent:
             f"and every numbered step in {language}, even when the steps above or the article are "
             f"in another language."
         )
-        steps = f"Steps: {' | '.join(diagnosis.steps)}."
+        # The playbook is written for the support team ("Submit any refund for human approval").
+        # The reply prompt forbids our own work in the reply, but the model was handed those steps
+        # as its material, so they could still reach the customer. Only the customer's steps go in.
+        steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.steps))}."
         money_fact = ""
         if refund and duplicate:
             charge_ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
