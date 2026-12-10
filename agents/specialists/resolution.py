@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from app.core.guardrails import scan_for_injection, validate_customer_output
 from app.core.llm import call_structured
@@ -118,6 +119,39 @@ def customer_safe_steps(steps: Iterable[str]) -> list[str]:
     left out, so the list is filtered before it reaches the customer reply.
     """
     return [step for step in steps if not _is_staff_step(step)]
+
+
+#: What the reply says about a refund the records already support. One wording, used by the
+#: fallback reply and by ``_ensure_refund_statement``, so a model-written reply cannot end up
+#: asking the customer to go and verify the duplicate we just confirmed (CD-3027).
+_REFUND_STATEMENT_EN = (
+    "Our billing records show two charges of {amount} {currency} for the same bill ({period}): "
+    "{first} and {second}. We have asked for one of them to be refunded. A team member approves "
+    "it before the money moves, then you will get a confirmation."
+)
+_REFUND_STATEMENT_AR = (
+    "سجلات الفوترة عندنا بتوضح خصمين بقيمة {amount} {currency} على نفس الفاتورة ({period}): "
+    "{first} و{second}. طلبنا استرداد واحد منهم، وموظف من الفريق بيوافق قبل ما الفلوس تتحرك، "
+    "وبعدها هيوصلك تأكيد."
+)
+
+
+def refund_statement(duplicate: Mapping[str, Any], *, arabic: bool = False) -> str:
+    """The sentence that states what the records show: amount, both charge ids, who approves.
+
+    The amount and the ids come from ``money.duplicate_charge`` (the charge rows themselves), never
+    from the ticket text, so the sentence is a fact about the account and not a promise.
+    """
+    ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
+    first, second = (ids + ["", ""])[:2]
+    text = _REFUND_STATEMENT_AR if arabic else _REFUND_STATEMENT_EN
+    return text.format(
+        amount=f"{float(duplicate.get('amount') or 0):.2f}",
+        currency=str(duplicate.get("currency") or ""),
+        period=str(duplicate.get("period") or ""),
+        first=first,
+        second=second,
+    ).strip()
 
 
 #: The customer reply is a message, not an article. These caps are applied to the text that is
@@ -375,6 +409,30 @@ def _ground_response(reply: str, steps: Iterable[str]) -> str:
     return f"{body}\n\n{block}\n\n{closing}"
 
 
+def _ensure_refund_statement(reply: str, duplicate: Mapping[str, Any] | None) -> str:
+    """Put the refund the records support into the reply, whatever the model wrote.
+
+    The reply prompt asks the model not to discuss refunds or approvals, and a model that follows
+    it answers a double-charge ticket with the article's "check your invoice" steps and no mention
+    of the two charges (CD-3027). The facts handed to the model now say otherwise, but the reply is
+    what the customer reads, so the sentence is guaranteed here: if the amount or either charge id
+    is missing, the deterministic sentence is inserted above the sign-off.
+    """
+    if not duplicate:
+        return reply
+    amount = f"{float(duplicate.get('amount') or 0):.2f}"
+    lowered = reply.lower()
+    ids = [str(charge).lower() for charge in duplicate.get("charge_ids") or []]
+    if amount in reply and all(charge in lowered for charge in ids):
+        return reply
+    sentence = refund_statement(duplicate, arabic=has_arabic(reply))
+    sign_off = _SIGN_OFF.search(reply)
+    if sign_off is None:
+        return f"{reply.rstrip()}\n\n{sentence}"
+    body, closing = reply[: sign_off.start()].rstrip(), reply[sign_off.start() :].strip()
+    return f"{body}\n\n{sentence}\n\n{closing}"
+
+
 def _past_issue(context: CustomerContext, ticket_id: str) -> str | None:
     """The newest earlier issue we remember for this customer, or ``None``.
 
@@ -450,13 +508,7 @@ class ResolutionAgent:
                 numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
                 lines += ["", "Here is what we suggest:", *numbered]
             if refund and duplicate:
-                lines.append(
-                    f"Our billing records show two charges of {duplicate['amount']:.2f} "
-                    f"{duplicate['currency']} for the same bill ({duplicate['period']}): "
-                    f"{duplicate['charge_ids'][0]} and {duplicate['charge_ids'][1]}. We have asked "
-                    "for one of them to be refunded. A team member approves it before the money "
-                    "moves, then you will get a confirmation."
-                )
+                lines.append(refund_statement(duplicate))
             elif refund:
                 lines.append(
                     f"We have asked our billing team to review a refund of {refund.args['amount']:.2f} "
@@ -502,10 +554,13 @@ class ResolutionAgent:
         steps = f"Steps: {' | '.join(diagnosis.steps)}."
         money_fact = ""
         if refund and duplicate:
+            charge_ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
             money_fact = (
                 f"Refund already planned for {duplicate['amount']:.2f} {duplicate['currency']}: "
-                f"two charges for the same bill ({duplicate['period']}). A person approves it "
-                "before the money moves, so do not tell the customer it is done."
+                f"two charges for the same bill ({duplicate['period']}), "
+                f"{charge_ids[0]} and {charge_ids[1]}. State this in the reply: the amount, both "
+                "charge ids and that a person approves it before the money moves. Do not tell the "
+                "customer it is done."
             )
         elif refund:
             money_fact = (
@@ -530,6 +585,8 @@ class ResolutionAgent:
         reply = shorten_reply(
             _ground_response(drop_article_references(draft.customer_reply), intended)
         )
+        # After the length cap, so the sentence that carries the money facts is never the part cut.
+        reply = _ensure_refund_statement(reply, duplicate)
 
         validation = validate_customer_output(
             reply,
