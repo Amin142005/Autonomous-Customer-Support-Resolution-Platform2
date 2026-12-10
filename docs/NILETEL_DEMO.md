@@ -9,6 +9,7 @@ against it.
 
 ```bash
 export SAMPLE_DATA_DIR=sample_data_niletel   # add to .env for the demo
+export COMPANY_NAME=NileTel                  # the name the assistant gives when asked
 rm -f data/support.db
 python scripts/seed.py
 ```

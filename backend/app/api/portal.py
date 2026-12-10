@@ -9,7 +9,7 @@ customer gets an answer without any staff member touching the ticket.
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agents.specialists.small_talk import small_talk_reply
+from agents.specialists.followup import KIND_QUESTION, QuestionAgent, canned_reply, followup_kind
 from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.security import AuthUser, get_current_user
@@ -118,6 +118,13 @@ async def my_ticket(
     )
 
 
+async def _recent_conversation(session: AsyncSession, ticket_id: str, limit: int = 6) -> str:
+    """The last few customer-visible messages, oldest first: what a follow-up question is about."""
+    messages = await TicketMessageRepository(session).list_for_ticket(ticket_id)
+    visible = [message for message in messages if not message.is_internal][-limit:]
+    return "\n".join(f"{message.sender_name}: {message.body}" for message in visible)
+
+
 @router.post(
     "/tickets/{ticket_id}/messages",
     response_model=PortalMessageOut,
@@ -142,13 +149,29 @@ async def send_my_message(
     )
     if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.WAITING_ON_CUSTOMER.value):
         await TicketRepository(session).set_status(ticket, TicketStatus.IN_PROGRESS)
-    # "thanks" or "who are you" is not a new problem: running the whole diagnosis for it answers
-    # the old problem again, and would re-classify the ticket from the thank-you. It gets a short
-    # answer, and the ticket keeps the category and summary it already has.
-    short = small_talk_reply(body.body, customer.name if customer else None)
+    # A follow-up is read on its own before anything runs (0039). A message that describes no
+    # problem is answered here, in its own language: running the workflow for it answers the
+    # ticket's original problem again and re-classifies the ticket from a thank-you. A message that
+    # does describe a problem keeps the old behaviour and the workflow runs.
+    kind = followup_kind(body.body)
+    short = canned_reply(
+        kind,
+        text=body.body,
+        first_name=(customer.name.split()[0] if customer and customer.name else None),
+    )
     if short is not None and get_settings().auto_send_replies:
         await session.commit()  # the message must be on the ticket before the reply is posted
         await workflow_service.post_ai_message(ticket.id, short)
+    elif kind == KIND_QUESTION and get_settings().auto_send_replies:
+        await session.commit()
+        answer = await QuestionAgent().answer(
+            subject=ticket.subject,
+            question=body.body,
+            first_name=(customer.name.split()[0] if customer and customer.name else None),
+            plan=customer.plan if customer else None,
+            conversation=await _recent_conversation(session, ticket.id),
+        )
+        await workflow_service.post_ai_message(ticket.id, answer)
     else:
         try:
             await _start_ai(session, background, ticket.id)

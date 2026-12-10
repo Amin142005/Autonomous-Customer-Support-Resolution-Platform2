@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # Post the AI's drafted reply to the customer when a run finishes without a human gate
     # (low risk, or approved by a human). Paused and escalated runs never auto-send.
     auto_send_replies: bool = True
+    # The name the desk gives when a customer asks which company this is (the NileTel demo sets
+    # COMPANY_NAME=NileTel). Never invented from the customer's own data.
+    company_name: str = "CloudDesk"
     environment: str = "development"
     cors_origins: str = "http://localhost:3000"
 

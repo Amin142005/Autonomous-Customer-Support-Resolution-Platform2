@@ -97,3 +97,77 @@ def test_internal_notes_never_leak(
     detail = client.get(f"/api/v1/portal/tickets/{created['id']}", headers=customer_headers)
     bodies = [m["body"] for m in detail.json()["messages"]]
     assert not any("suspect fraud" in b for b in bodies)
+
+
+def _workflow_id(client: TestClient, ticket_id: str, headers: dict[str, str]) -> str | None:
+    response = client.get(f"/api/v1/tickets/{ticket_id}/workflow", headers=headers)
+    return response.json()["workflow_id"] if response.status_code == 200 else None
+
+
+def test_a_company_question_is_answered_and_starts_no_new_run(
+    client: TestClient, customer_headers, agent_headers
+):
+    """CD-3027: a question inside an outage ticket must not run the outage diagnosis again."""
+    created = client.post(
+        "/api/v1/portal/tickets",
+        headers=customer_headers,
+        json={"subject": "Internet down", "body": "No internet since morning."},
+    ).json()
+    before = _workflow_id(client, created["id"], agent_headers)
+    assert before is not None  # opening the ticket runs the workflow
+
+    response = client.post(
+        f"/api/v1/portal/tickets/{created['id']}/messages",
+        headers=customer_headers,
+        json={"body": "what is the name of this company"},
+    )
+    assert response.status_code == 201, response.text
+
+    assert _workflow_id(client, created["id"], agent_headers) == before  # nothing ran again
+    detail = client.get(f"/api/v1/portal/tickets/{created['id']}", headers=customer_headers)
+    bodies = [message["body"] for message in detail.json()["messages"]]
+    assert any("support here" in body for body in bodies)
+
+
+def test_a_question_with_no_problem_in_it_is_answered_without_a_rerun(
+    client: TestClient, customer_headers, agent_headers
+):
+    created = client.post(
+        "/api/v1/portal/tickets",
+        headers=customer_headers,
+        json={"subject": "Slow speed", "body": "Very slow at night."},
+    ).json()
+    before = _workflow_id(client, created["id"], agent_headers)
+
+    response = client.post(
+        f"/api/v1/portal/tickets/{created['id']}/messages",
+        headers=customer_headers,
+        json={"body": "when do you close?"},
+    )
+    assert response.status_code == 201, response.text
+
+    assert _workflow_id(client, created["id"], agent_headers) == before
+    detail = client.get(f"/api/v1/portal/tickets/{created['id']}", headers=customer_headers)
+    bodies = [message["body"] for message in detail.json()["messages"]]
+    assert any("passed it to a person" in body for body in bodies)
+
+
+def test_a_new_problem_in_a_follow_up_still_runs(
+    client: TestClient, customer_headers, agent_headers
+):
+    """The gate must not swallow a real problem: that still goes through the workflow."""
+    created = client.post(
+        "/api/v1/portal/tickets",
+        headers=customer_headers,
+        json={"subject": "Slow speed", "body": "Very slow at night."},
+    ).json()
+    before = _workflow_id(client, created["id"], agent_headers)
+
+    response = client.post(
+        f"/api/v1/portal/tickets/{created['id']}/messages",
+        headers=customer_headers,
+        json={"body": "It is still slow this morning."},
+    )
+    assert response.status_code == 201, response.text
+
+    assert _workflow_id(client, created["id"], agent_headers) != before
