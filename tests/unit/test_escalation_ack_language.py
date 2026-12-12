@@ -86,3 +86,83 @@ def test_an_escalated_english_ticket_still_reads_naturally(monkeypatch):
     assert message.startswith("Hi Yasmin,")
     assert "specialist team" in message
     assert INTERNAL_SUMMARY not in message
+
+
+# ---- 0046: the language follows the newest message, not the ticket's opening one -------------
+
+AR_SECURITY = "حد دخل على حسابي وغيّر الباسورد من غير إذني. أعمل إيه؟"
+EN_OPENER = "My internet has been down since this morning, what should I do?"
+EN_QUESTION = "What are your opening hours?"
+
+
+def _mixed_state(*, subject: str, body: str, follow_ups: list[str], name: str) -> dict:
+    conversation = [{"sender": "customer", "body": text} for text in follow_ups]
+    return {
+        "subject": subject,
+        "body": body,
+        "conversation": conversation,
+        "customer_context": {"customer": {"name": name}},
+        "classification": {"summary": INTERNAL_SUMMARY},
+    }
+
+
+def test_an_arabic_follow_up_in_an_english_ticket_gets_an_arabic_hand_over(monkeypatch):
+    monkeypatch.setattr(
+        resolution_module, "get_settings", lambda: SimpleNamespace(company_name="NileTel")
+    )
+    state = _mixed_state(
+        subject="Internet down",
+        body=EN_OPENER,
+        follow_ups=[AR_SECURITY],
+        name="محمود علي",
+    )
+    message = workflow_service._escalation_acknowledgement(state)
+    assert message.startswith("أهلاً محمود،")
+    assert "Thanks for getting in touch" not in message
+    assert INTERNAL_SUMMARY not in message
+
+
+def test_an_english_follow_up_in_an_arabic_ticket_gets_an_english_hand_over(monkeypatch):
+    monkeypatch.setattr(
+        resolution_module, "get_settings", lambda: SimpleNamespace(company_name="NileTel")
+    )
+    state = _mixed_state(
+        subject="النت فاصل",
+        body="النت فاصل من الصبح عندي، أعمل إيه؟",
+        follow_ups=[EN_QUESTION],
+        name="Mona Ali",
+    )
+    message = workflow_service._escalation_acknowledgement(state)
+    assert message.startswith("Hi Mona,")
+    assert "specialist team" in message
+    assert "أهلاً" not in message
+
+
+def test_without_a_follow_up_the_opening_message_decides(monkeypatch):
+    monkeypatch.setattr(
+        resolution_module, "get_settings", lambda: SimpleNamespace(company_name="NileTel")
+    )
+    arabic = workflow_service._escalation_acknowledgement(
+        _mixed_state(subject="حد دخل على حسابي", body=AR_SECURITY, follow_ups=[], name="محمود علي")
+    )
+    assert arabic.startswith("أهلاً محمود،")
+
+    english = workflow_service._escalation_acknowledgement(
+        _mixed_state(
+            subject="Account taken over", body=EN_OPENER, follow_ups=[], name="Yasmin Rashed"
+        )
+    )
+    assert english.startswith("Hi Yasmin,")
+
+
+def test_our_own_replies_do_not_decide_the_language(monkeypatch):
+    """Only the customer's messages count: an Arabic reply of ours must not flip the language."""
+    monkeypatch.setattr(
+        resolution_module, "get_settings", lambda: SimpleNamespace(company_name="NileTel")
+    )
+    state = _mixed_state(
+        subject="Internet down", body=EN_OPENER, follow_ups=[], name="Yasmin Rashed"
+    )
+    state["conversation"] = [{"sender": "system", "body": "أهلاً ياسمين،\n\nشكراً لتواصلك."}]
+    message = workflow_service._escalation_acknowledgement(state)
+    assert message.startswith("Hi Yasmin,")

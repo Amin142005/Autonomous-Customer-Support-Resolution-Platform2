@@ -244,16 +244,25 @@ _AUTO_SENDABLE_APPROVAL = {"not_required", "approved"}
 
 
 def _escalation_acknowledgement(state: dict[str, Any]) -> str:
-    """The one message an escalated run sends, built from our own fields (never the draft)."""
+    """The one message an escalated run sends, built from our own fields (never the draft).
+
+    0046: the language follows the customer's newest message, not the ticket's opening one. The
+    hand-over used to read ``state["subject"]`` and ``state["body"]``, which are the ticket as it
+    was opened, so an Arabic follow-up inside an English ticket got an English hand-over (portal
+    test, 2026-12-12: the customer reported an account takeover in Arabic and was answered in
+    English). ``latest_customer_message`` is the newest message the customer actually wrote; the
+    opening message decides only when they have not written since.
+    """
+    from agents.nodes.common import latest_customer_message
     from agents.specialists.resolution import escalation_acknowledgement
     from rag.text import has_arabic
 
     customer = (state.get("customer_context") or {}).get("customer") or {}
     name = (customer.get("name") or "").strip()
-    arabic = has_arabic(f"{state.get('subject') or ''}\n{state.get('body') or ''}")
+    newest = (latest_customer_message(state) or "").strip() or (state.get("body") or "")
     return escalation_acknowledgement(
         first_name=name.split()[0] if name else None,
-        arabic=arabic,
+        arabic=has_arabic(newest),
     )
 
 
