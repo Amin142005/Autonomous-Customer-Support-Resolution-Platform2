@@ -137,6 +137,55 @@ PLAYBOOKS: dict[Category, tuple[list[str], list[str]]] = {
 }
 
 
+#: What the customer can do themselves, per category. The OFFLINE counterpart of
+#: ``PLAYBOOKS``: those steps are our team's procedure, and since 0044 the reply is only ever
+#: given the customer list. Every line here has to be something the customer does, never our work.
+CUSTOMER_PLAYBOOKS: dict[Category, list[str]] = {
+    Category.LOGIN_ISSUE: [
+        "Try signing in again in a private window after clearing your cookies",
+        "Use the same sign-in method you used before",
+        "If your password is rejected, use the account recovery link",
+    ],
+    Category.BILLING: [
+        "Compare the amount on your latest invoice with your plan",
+        "Send us the invoice date and the amount you expected to pay",
+    ],
+    Category.API_FAILURE: [
+        "Check the error code in the response you received",
+        "Slow the requests down and retry after a short wait",
+    ],
+    Category.WORKSPACE_PERMISSIONS: [
+        "Check who owns the workspace and what your plan allows",
+        "Ask an owner to turn sharing on if you need it",
+    ],
+    Category.STORAGE_QUOTA: [
+        "Check how much storage you are using against your plan",
+        "Remove what you no longer need, or ask us about an add-on",
+    ],
+    Category.INTEGRATION: [
+        "Open the connection settings and re-select the destination",
+        "Send a test message to confirm it works",
+    ],
+    Category.FEATURE_REQUEST: [
+        "Tell us what you would use it for, so we can pass it on",
+        "Vote for it on the public voting page if you would like it sooner",
+    ],
+    Category.ACCOUNT: [
+        "Confirm you are the account owner or an admin",
+        "Tell us exactly what you want removed or changed",
+    ],
+    Category.SECURITY: [
+        "Change your password and sign out of all sessions",
+        "Turn on two-factor authentication if you have not already",
+        "Send us the time you noticed the change",
+    ],
+    Category.OTHER: [
+        "Send us the exact message or error you see",
+        "Tell us when it started and which device you were using",
+    ],
+}
+
+
 def _excerpts(evidence: list[EvidenceItem] | None) -> str:
     """The retrieved article sections themselves, titled and cited.
 
@@ -204,11 +253,14 @@ class TroubleshootingAgent:
             (c.steps for c in (previous_cases or []) if c.category == category.value), []
         )
 
+        customer_steps = CUSTOMER_PLAYBOOKS.get(category, CUSTOMER_PLAYBOOKS[Category.OTHER])
+
         def offline() -> Diagnosis:
             steps = list(dict.fromkeys([*fact_steps, *base_steps, *case_steps]))[:MAX_STEPS]
             return Diagnosis(
                 probable_causes=[*fact_causes, *base_causes],
                 steps=steps,
+                customer_steps=list(customer_steps),
                 service_status=status,
                 confidence=0.8 if fact_causes else 0.6,
             )
@@ -229,4 +281,9 @@ class TroubleshootingAgent:
         )
         diagnosis = result.output.model_copy(update={"service_status": status})
         diagnosis.steps = diagnosis.steps[:MAX_STEPS]
+        # A model that named no customer steps is not allowed to borrow the team's procedure: the
+        # customer list then comes from the playbook, which is written for customers.
+        diagnosis.customer_steps = (
+            diagnosis.customer_steps[:MAX_STEPS] or list(customer_steps)
+        )
         return AgentResult(diagnosis, result.usage, elapsed_ms(started), calls)

@@ -137,10 +137,15 @@ def classification():
 
 @pytest.fixture
 def diagnosis():
-    """What the live run produced: the steps came back in the article's language, not the reply's."""
+    """What the live run produced: the steps came back in the article's language, not the reply's.
+
+    Both steps are things the customer can do (one of them just came back in the wrong language),
+    so they belong to ``customer_steps``; ``steps`` holds the team's own procedure (0044).
+    """
     return Diagnosis(
         probable_causes=["Line fault or a loose splitter"],
-        steps=[ARABIC_STEP, "Check the uptime counter on the router"],
+        steps=["Check the line status on the OLT"],
+        customer_steps=[ARABIC_STEP, "Check the uptime counter on the router"],
     )
 
 

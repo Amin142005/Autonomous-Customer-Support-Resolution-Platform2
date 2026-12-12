@@ -440,7 +440,7 @@ def drop_article_references(reply: str) -> str:
 def _ground_response(reply: str, steps: Iterable[str]) -> str:
     """Every step given here must appear in the reply; append any the model left out.
 
-    Callers pass ``customer_safe_steps(diagnosis.steps)``: this text goes to the customer, so a
+    Callers pass ``customer_safe_steps(diagnosis.customer_steps)``: this text goes to the customer, so a
     step that only the support team can carry out must not be added back in, and the list stays
     short. The steps are also filtered to the reply's language first, so an English reply never
     ends with an Arabic list, and the heading follows the reply's language, so an Arabic reply
@@ -563,7 +563,7 @@ class ResolutionAgent:
                 lines.append(
                     "Because of what you describe, we have passed this to a specialist team who will contact you."
                 )
-            steps = steps_in_language(customer_safe_steps(diagnosis.steps), "\n".join(lines))[
+            steps = steps_in_language(customer_safe_steps(diagnosis.customer_steps), "\n".join(lines))[
                 :MAX_REPLY_STEPS
             ]
             if steps:
@@ -619,7 +619,7 @@ class ResolutionAgent:
         # The playbook is written for the support team ("Submit any refund for human approval").
         # The reply prompt forbids our own work in the reply, but the model was handed those steps
         # as its material, so they could still reach the customer. Only the customer's steps go in.
-        steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.steps))}."
+        steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.customer_steps))}."
         money_fact = ""
         if refund and duplicate:
             charge_ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
@@ -649,7 +649,9 @@ class ResolutionAgent:
             # right language, and a customer reading a language they did not write in is worse
             # than a plainer answer. The other direction is left to the model: offline() is English.
             draft = offline()
-        intended = customer_safe_steps(diagnosis.steps)
+        # The customer's own steps only (0044). ``customer_safe_steps`` stays in front as a second
+        # filter: the list is the model's, and a team step in it must still not reach the reply.
+        intended = customer_safe_steps(diagnosis.customer_steps)
         reply = shorten_reply(
             _ground_response(drop_article_references(draft.customer_reply), intended)
         )

@@ -113,12 +113,20 @@ class KnowledgeResult(BaseModel):
 
 class Diagnosis(BaseModel):
     probable_causes: list[str] = Field(min_length=1)
+    #: The support team's own procedure: what we do on our side (check the line, book a
+    #: technician). Never shown to the customer.
     steps: list[str] = Field(min_length=1)
+    #: What the customer can do themselves, phrased to them. This is the only step list the reply
+    #: is allowed to use (0044): the team's runbook used to reach the customer through the reply.
+    customer_steps: list[str] = Field(default_factory=list)
     service_status: dict[str, Any] | None = None
     confidence: float = Field(ge=0, le=1, default=0.7)
 
     def numbered(self) -> list[str]:
         return [f"{i}. {step}" for i, step in enumerate(self.steps, start=1)]
+
+    def customer_numbered(self) -> list[str]:
+        return [f"{i}. {step}" for i, step in enumerate(self.customer_steps, start=1)]
 
 
 # ---- Resolution ---------------------------------------------------------------------------

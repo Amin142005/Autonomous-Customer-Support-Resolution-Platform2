@@ -118,6 +118,7 @@ def capture_reply_prompt(monkeypatch):
 
 
 async def test_the_model_is_not_handed_the_staff_only_steps(capture_reply_prompt):
+    """0041 filtered the team's steps by keyword; 0044 stopped handing them over at all."""
     captured = capture_reply_prompt()
     await ResolutionAgent().run(
         ticket_id="ticket-1",
@@ -129,14 +130,16 @@ async def test_the_model_is_not_handed_the_staff_only_steps(capture_reply_prompt
         diagnosis=Diagnosis(
             probable_causes=["The router is offline"],
             steps=[
-                "Restart the router and wait two minutes",
+                "Check the LOS/PON lights on the line",
                 "Submit any refund for human approval",
                 "Hand over to the security team",
             ],
+            customer_steps=["Restart the router and wait two minutes"],
         ),
         evidence=[],
     )
     assert "Restart the router and wait two minutes" in captured["user"]
+    assert "Check the LOS/PON lights on the line" not in captured["user"]
     assert "Submit any refund for human approval" not in captured["user"]
     assert "Hand over to the security team" not in captured["user"]
 

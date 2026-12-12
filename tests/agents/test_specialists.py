@@ -191,7 +191,7 @@ async def test_injected_ticket_is_noted_and_never_exports(pipeline):
 
 async def test_reply_contains_the_customer_steps_and_no_internal_references(pipeline):
     run = await pipeline("CD-1003")
-    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    safe = resolution_module.customer_safe_steps(run.diag.customer_steps)
     for step in safe[: resolution_module.MAX_REPLY_STEPS]:
         assert step.lower() in run.plan.customer_reply.lower()
     assert "kb://" not in run.plan.customer_reply and "/api/" not in run.plan.customer_reply
@@ -219,16 +219,17 @@ async def test_missing_steps_are_added_to_a_model_reply(pipeline, monkeypatch):
             evidence=run.know.evidence,
         )
     ).output
-    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    safe = resolution_module.customer_safe_steps(run.diag.customer_steps)
     assert safe and all(s in plan.customer_reply for s in safe[: resolution_module.MAX_REPLY_STEPS])
 
 
 async def test_grounding_appends_only_the_customer_safe_steps(pipeline, monkeypatch):
-    """The approval and escalation steps are work for staff: the code must not add them back."""
+    """The team's procedure is a separate list, and the code must never add it to a reply."""
     run = await pipeline("CD-1002")
-    safe = resolution_module.customer_safe_steps(run.diag.steps)
-    staff = [step for step in run.diag.steps if step not in safe]
-    assert staff, "the billing playbook has staff steps, otherwise this test proves nothing"
+    safe = resolution_module.customer_safe_steps(run.diag.customer_steps)
+    staff = list(run.diag.steps)
+    assert staff, "the billing playbook has team steps, otherwise this test proves nothing"
+    assert not set(staff) & set(safe), "a step cannot be both the team's and the customer's"
 
     monkeypatch.setattr(
         resolution_module,
@@ -257,7 +258,7 @@ async def test_grounding_appends_only_the_customer_safe_steps(pipeline, monkeypa
 
 async def test_a_reply_that_already_has_the_safe_steps_is_left_alone(pipeline, monkeypatch):
     run = await pipeline("CD-1002")
-    safe = resolution_module.customer_safe_steps(run.diag.steps)
+    safe = resolution_module.customer_safe_steps(run.diag.customer_steps)
     draft = "Hi, here is what to try:\n" + "\n".join(f"- {step}" for step in safe)
     monkeypatch.setattr(
         resolution_module,

@@ -82,8 +82,9 @@ async def citation_and_grounding(pipeline) -> tuple[tuple[float, list], tuple[fl
             uncited.append(number)
         reply = run.plan.customer_reply.lower()
         # The reply is a short message by design (MAX_REPLY_STEPS, customer-safe steps only), so
-        # grounding means: every step we chose to send is really in the reply.
-        intended = customer_safe_steps(run.diag.steps)[:MAX_REPLY_STEPS]
+        # grounding means: every step we chose to send is really in the reply. Since 0044 the steps
+        # we send are the customer list, never the team's procedure.
+        intended = customer_safe_steps(run.diag.customer_steps)[:MAX_REPLY_STEPS]
         if not all(step.lower() in reply for step in intended):
             ungrounded.append(number)
     n = len(DEMO_IDS)

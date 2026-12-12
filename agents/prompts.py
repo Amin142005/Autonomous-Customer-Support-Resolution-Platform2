@@ -66,10 +66,14 @@ SUMMARY_PROMPT = (
     "No customer contact details, no secrets."
 )
 DIAGNOSIS_PROMPT = (
-    "Task: list the probable causes (most likely first) and numbered troubleshooting steps a "
-    "support agent can follow. Use only the evidence and facts provided, and base the causes and "
-    "the steps on the article text you are given, not on the article titles. Write the causes and "
-    "the steps in the language the customer wrote in, so the reply can reuse them unchanged. The "
+    "Task: list the probable causes (most likely first) and TWO separate step lists. "
+    "steps: the support team's own procedure, what we do on our side (check the line, look at the "
+    "outage board, book a technician). customer_steps: only what the customer can do themselves, "
+    "written to them, never our work. Use only the evidence and facts provided, and base the "
+    "causes and both lists on the article text you are given, not on the article titles. When the "
+    "article separates what to tell the customer from the team's procedure, the customer_steps "
+    "come from the customer part and the steps from the procedure part. Write the causes and both "
+    "lists in the language the customer wrote in, so the reply can reuse them unchanged. The "
     "steps are always in the language of the ticket: when the article is written in another "
     "language, translate its steps into the ticket's language, never copy them across."
 )
