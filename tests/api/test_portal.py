@@ -244,3 +244,37 @@ def test_a_thanks_the_model_calls_a_problem_runs_the_pipeline(
     response = _send(client, customer_headers, ticket["id"], "شكراً")
     assert response.status_code == 201, response.text
     assert _workflow_id(client, ticket["id"], agent_headers) != before
+
+
+def test_the_no_answer_sentence_is_ours_and_in_the_ticket_language(
+    client: TestClient, customer_headers, monkeypatch
+):
+    """0043: a question the facts cannot answer gets our sentence, in Arabic, not the model's."""
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    from agents.specialists import followup as followup_module
+    from agents.specialists.followup import _NO_ANSWER_AR, FollowUpAnswer, FollowUpRead
+
+    async def fake_call_structured(schema, *, system, user, offline, agent="agent"):
+        if schema is FollowUpRead:
+            return StructuredResult(FollowUpRead(kind="question"), TokenUsage(), 0)
+        return StructuredResult(
+            FollowUpAnswer(
+                answered=False,
+                reply="A person on the team will follow up with you regarding your question.",
+            ),
+            TokenUsage(),
+            0,
+        )
+
+    monkeypatch.setattr(followup_module, "call_structured", fake_call_structured)
+
+    ticket = _open_ticket(client, customer_headers, "النت فاصل من الصبح.")
+    response = _send(client, customer_headers, ticket["id"], "امتى بتقفلوا؟")
+    assert response.status_code == 201, response.text
+
+    detail = client.get(f"/api/v1/portal/tickets/{ticket['id']}", headers=customer_headers)
+    bodies = [message["body"] for message in detail.json()["messages"]]
+    assert _NO_ANSWER_AR in bodies
+    assert not any("follow up with you" in body for body in bodies)

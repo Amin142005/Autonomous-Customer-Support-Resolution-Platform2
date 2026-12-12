@@ -34,10 +34,13 @@ from typing import Literal
 
 from app.core.config import get_settings
 from app.core.llm import LLMError, call_structured
+from app.schemas.workflow import ToolCallRecord
+from app.tools import ToolRegistry
 from pydantic import BaseModel, Field
 
 from agents import rules
 from agents.prompts import build_system, build_user
+from agents.specialists.base import run_tool
 from agents.specialists.resolution import shorten_reply
 from agents.specialists.small_talk import (
     mentions_a_fault,
@@ -115,17 +118,30 @@ _NO_ANSWER_AR = (
 
 FOLLOWUP_PROMPT = (
     "Task: answer the customer's newest message in a ticket. The ticket's original problem is "
-    "already being handled; the customer is asking something else. Use only the facts given and "
-    "the conversation; never invent a price, a date, a name, a policy or an outcome. One to three "
-    "short sentences, in the customer's own language. Do not mention articles, internal teams, "
-    "approvals or refunds, and do not promise that anything will happen by a certain time. If the "
-    "facts do not answer the question, say that a person on the team will follow up, and stop."
+    "already being handled; the customer is asking something else. Use only the facts given, the "
+    "knowledge-base passages and the conversation; never invent a price, a date, a name, a policy "
+    "or an outcome. One to three short sentences, in the language the facts name. Do not mention "
+    "the passages, an article, the knowledge base, internal teams, approvals or refunds, and do not "
+    "promise that anything will happen by a certain time. If the facts and the passages do not "
+    "answer the question, set answered to false and leave reply empty: the customer is then sent a "
+    "sentence we write, so do not write a fallback yourself."
 )
+
+#: How many knowledge-base passages a question gets, and how much of each. Enough to answer from,
+#: short enough that the call stays small.
+MAX_EXCERPTS = 3
+MAX_EXCERPT_CHARS = 400
 
 
 class FollowUpAnswer(BaseModel):
-    """The model's answer to a follow-up question."""
+    """The model's answer to a follow-up question, and whether it really answered it."""
 
+    answered: bool = Field(
+        description=(
+            "True only when the facts and the knowledge-base passages answer the question. "
+            "False when they do not: the reply text is then replaced by our own sentence."
+        )
+    )
     reply: str = Field(description="One to three sentences, in the customer's language")
 
 
@@ -287,6 +303,23 @@ def canned_reply(
     return None
 
 
+def excerpt_facts(items: list[dict]) -> list[str]:
+    """One line per passage: the article title and the start of the snippet, nothing else.
+
+    The reply must never name the article, so the title is only there to tell the model which
+    subject the passage is about; the snippet is what it can actually answer from.
+    """
+    lines: list[str] = []
+    for item in items[:MAX_EXCERPTS]:
+        snippet = " ".join((item.get("snippet") or "").split())
+        if not snippet:
+            continue
+        title = " ".join((item.get("title") or "").split())
+        text = snippet[:MAX_EXCERPT_CHARS]
+        lines.append(f"- {title}: {text}" if title else f"- {text}")
+    return lines
+
+
 class QuestionAgent:
     """Answers a follow-up question from the ticket's own facts, without running the pipeline."""
 
@@ -299,17 +332,36 @@ class QuestionAgent:
         plan: str | None = None,
         conversation: str = "",
     ) -> str:
+        arabic = has_arabic(question)
+        language = "Arabic" if arabic else "English"
+        # The one sentence for a question nothing answers. Ours, fixed, in the ticket's language:
+        # a model that paraphrased it wrote it in English on an Arabic ticket (0043).
+        no_answer = _NO_ANSWER_AR if arabic else _NO_ANSWER
         company = get_settings().company_name
         who = f"The support desk is {company}."
         if first_name:
             who += f" Customer first name: {first_name}."
         if plan:
             who += f" Their plan: {plan}."
-        facts = f"{who}\nThe ticket's original subject: {subject}."
-        offline_reply = _NO_ANSWER_AR if has_arabic(question) else _NO_ANSWER
+        parts = [
+            who,
+            f"The ticket's original subject: {subject}.",
+            # The same fact the ResolutionAgent uses (0031): the language is stated, not implied.
+            (
+                f"Reply language: {language}. The customer wrote in {language}: write the reply "
+                f"in {language}."
+            ),
+        ]
+        excerpts = await self.excerpts(question)
+        if excerpts:
+            parts.append(
+                "Knowledge-base passages that may answer the question (do not name them in the "
+                "reply):\n" + "\n".join(excerpts)
+            )
+        facts = "\n".join(parts)
 
         def offline() -> FollowUpAnswer:
-            return FollowUpAnswer(reply=offline_reply)
+            return FollowUpAnswer(answered=False, reply="")
 
         try:
             result = await call_structured(
@@ -320,5 +372,27 @@ class QuestionAgent:
                 agent="followup",
             )
         except LLMError:  # a model that cannot answer must not become a 500 for the customer
-            return offline_reply
-        return shorten_reply(result.output.reply.strip()) or offline_reply
+            return no_answer
+        answer = result.output
+        if not answer.answered:
+            return no_answer
+        return shorten_reply(answer.reply.strip()) or no_answer
+
+    async def excerpts(self, question: str, registry: ToolRegistry | None = None) -> list[str]:
+        """The knowledge-base passages that might answer this question, trimmed for a prompt.
+
+        This path used to answer from four facts and nothing else (the company name, the customer's
+        first name, their plan and the ticket subject), so a question like "امتى بتقفلوا؟" had no
+        answer available anywhere and always ended in the fallback sentence. A search failure is
+        not an error for the customer: the answer then falls back exactly as it did before.
+        """
+        calls: list[ToolCallRecord] = []
+        try:
+            result = await run_tool(
+                registry, "search_docs", {"query": question, "top_k": MAX_EXCERPTS}, calls
+            )
+        except Exception:  # noqa: BLE001 - a broken index must not turn a question into a 500
+            return []
+        if not result.ok:
+            return []
+        return excerpt_facts((result.data or {}).get("evidence", []))

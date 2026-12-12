@@ -116,7 +116,8 @@ async def test_a_question_is_answered_from_the_facts_in_one_call(monkeypatch):
         captured["user"] = user
         captured["agent"] = agent
         reply = "بنقفل الساعة ١٠ بالليل، وخدمة العملاء موجودة على ١١١ طول اليوم."
-        return StructuredResult(schema(reply=reply), TokenUsage(), 0)
+        # 0043 added the answered flag: the model says whether it really answered.
+        return StructuredResult(schema(answered=True, reply=reply), TokenUsage(), 0)
 
     monkeypatch.setattr(followup_module, "call_structured", fake_call)
     answer = await QuestionAgent().answer(
