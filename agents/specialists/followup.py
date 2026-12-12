@@ -18,13 +18,19 @@ back a second time).
 * ``unclear`` - no problem, no question, nothing recognisable. The customer is asked to say more
   rather than being sent the old diagnosis again.
 
-The lists here are not the fix on their own: the rule that matters is that a message which
-describes no problem never reaches the pipeline.
+0042 turns that around: the MODEL reads the newest message and says what it is, and the lists
+here drop to a safety net. The net can only push a message UP into the pipeline (money, security,
+legal, or anything about the customer's own service); it can never talk a message the model called
+a problem out of it. ``read_newest_message`` is the one entry point the portal uses.
+
+The rule that still holds either way: a message that describes no problem never reaches the
+pipeline.
 """
 
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from app.core.config import get_settings
 from app.core.llm import LLMError, call_structured
@@ -169,6 +175,101 @@ def followup_kind(text: str) -> str:
     if asks_something(clean):
         return KIND_QUESTION
     return KIND_UNCLEAR
+
+
+#: The customer's own service, as a noun: a plan, a bill, a line, a balance, an account, a card.
+#: A message that names one of these is about the service the ticket is open on, whatever shape the
+#: sentence has, so it is never answered as small talk. Question words are deliberately NOT here:
+#: "when do you close?" and "what is the name of this company" are questions, not service problems.
+_SERVICE = re.compile(
+    r"\b(?:plans?|bills?|billing|invoices?|subscriptions?|lines?|data|balance|accounts?|cards?"
+    r"|charges?|charged|refunds?|payments?|packages?|quota|usage|sim|passwords?|logins?"
+    r"|internet|network|coverage|outage)\b"
+    r"|باقة|باقه|الباقة|فاتورة|فاتوره|الفاتورة|خط|شريحة|شريحه|رصيد|حساب|حسابي|كارت|كرت|شحنة|شحنه"
+    r"|اشتراك|استرجاع|استرداد|دفع|فلوس|مبلغ|الشبكة|النت|واي فاي|سرعة|مكالمات|رسايل|باسورد"
+    r"|كلمة السر",
+    re.IGNORECASE,
+)
+
+
+def must_take_the_safe_path(text: str) -> bool:
+    """True when the keyword rules insist this message goes into the pipeline.
+
+    The net exists for the cases where being wrong is expensive: money going back, a security,
+    fraud or legal case, and anything that names the customer's own service or says the old problem
+    is still there. It can only push a message UP; nothing here can turn a problem into a question.
+    """
+    clean = " ".join((text or "").split()).strip()
+    if not clean:
+        return False
+    if rules.rule_money_intent(clean):
+        return True
+    if rules.rule_escalation(clean) is not None:  # security, fraud, data loss, legal, dispute
+        return True
+    if _CONTINUATION.search(clean):
+        return True
+    return bool(_SERVICE.search(clean))
+
+
+class FollowUpRead(BaseModel):
+    """What the model says the customer's newest message is."""
+
+    kind: Literal[
+        "problem", "question", "identity", "thanks", "greeting", "closing", "company", "unclear"
+    ] = Field(description="Exactly one kind, read from the newest message on its own")
+
+
+NEWEST_MESSAGE_PROMPT = (
+    "Task: say what the customer's newest message in an existing ticket is. Read that message on "
+    "its own and choose exactly one kind. problem: it describes a fault, a money or account "
+    "request, or says the problem is still there. question: it asks something and describes no "
+    "problem of its own. company: it asks about the company itself, such as its name or who we "
+    "are. identity: it asks who or what is answering. thanks, greeting, closing: pure courtesy "
+    "with no request in it. unclear: none of these. Do not answer the message, do not diagnose "
+    "the ticket, do not rate severity. Only say what the message is."
+)
+
+
+async def read_newest_message(
+    *, subject: str, text: str, first_name: str | None = None
+) -> str:
+    """What the newest message is: the model first, the keyword rules as a safety net (0042).
+
+    The model reads the message and names its kind, so a complaint written in words nobody put on a
+    list is still read as a complaint. ``must_take_the_safe_path`` then has the last word in one
+    direction only: money, security, legal, the customer's own service or "still the same" push the
+    message into the pipeline whatever the model said, and a message the model called a problem is
+    never turned into small talk by a keyword. With no model, the keyword read of 0039 answers,
+    exactly as before.
+    """
+    clean = " ".join((text or "").split()).strip()
+    if not clean:
+        return KIND_UNCLEAR
+    facts = (
+        f"The support desk is {get_settings().company_name}. "
+        f"The ticket's subject, for context only: {subject}. "
+        "The message below is the customer's newest one in that ticket."
+    )
+    if first_name:
+        facts += f" Customer first name: {first_name}."
+
+    def offline() -> FollowUpRead:
+        return FollowUpRead(kind=followup_kind(clean))
+
+    try:
+        result = await call_structured(
+            FollowUpRead,
+            system=build_system(NEWEST_MESSAGE_PROMPT),
+            user=build_user(subject, clean, facts),
+            offline=offline,
+            agent="followup.read",
+        )
+        kind = result.output.kind
+    except LLMError:  # a model that cannot read the message must not become a 500
+        kind = followup_kind(clean)
+    if must_take_the_safe_path(clean):
+        return KIND_PROBLEM
+    return kind
 
 
 def canned_reply(

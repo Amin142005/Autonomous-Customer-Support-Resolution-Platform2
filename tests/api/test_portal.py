@@ -171,3 +171,76 @@ def test_a_new_problem_in_a_follow_up_still_runs(
     assert response.status_code == 201, response.text
 
     assert _workflow_id(client, created["id"], agent_headers) != before
+
+
+# ---- 0042: the model reads the newest message, the lists only push it up ---------------------
+
+
+def _model_reads(monkeypatch, kind: str):
+    """The newest-message read answers ``kind``; every other model call keeps its offline answer."""
+    from app.core.llm import StructuredResult
+    from app.schemas.workflow import TokenUsage
+
+    from agents.specialists import followup as followup_module
+    from agents.specialists.followup import FollowUpRead
+
+    async def fake_call_structured(schema, *, system, user, offline, agent="agent"):
+        if schema is FollowUpRead:
+            return StructuredResult(FollowUpRead(kind=kind), TokenUsage(), 0)
+        return offline()
+
+    monkeypatch.setattr(followup_module, "call_structured", fake_call_structured)
+
+
+def _open_ticket(client: TestClient, headers: dict[str, str], body: str) -> dict:
+    created = client.post(
+        "/api/v1/portal/tickets",
+        headers=headers,
+        json={"subject": "Internet down", "body": body},
+    )
+    assert created.status_code == 201, created.text
+    return created.json()
+
+
+def _send(client: TestClient, headers: dict[str, str], ticket_id: str, body: str):
+    return client.post(
+        f"/api/v1/portal/tickets/{ticket_id}/messages", headers=headers, json={"body": body}
+    )
+
+
+def test_a_complaint_the_lists_miss_runs_the_pipeline_when_the_model_reads_it_as_a_problem(
+    client: TestClient, customer_headers, agent_headers, monkeypatch
+):
+    """0039 asked "please explain" for this message. With the model reading it, it is a problem."""
+    ticket = _open_ticket(client, customer_headers, "No internet since morning.")
+    before = _workflow_id(client, ticket["id"], agent_headers)
+    _model_reads(monkeypatch, "problem")
+
+    response = _send(client, customer_headers, ticket["id"], "الموضوع ده بقاله أسبوع ومحدش رد عليا")
+    assert response.status_code == 201, response.text
+    assert _workflow_id(client, ticket["id"], agent_headers) != before
+
+
+def test_a_money_message_the_model_calls_a_question_still_runs_the_pipeline(
+    client: TestClient, customer_headers, agent_headers, monkeypatch
+):
+    ticket = _open_ticket(client, customer_headers, "No internet since morning.")
+    before = _workflow_id(client, ticket["id"], agent_headers)
+    _model_reads(monkeypatch, "question")  # wrong on purpose: money is the net's job
+
+    response = _send(client, customer_headers, ticket["id"], "عايز فلوسي ترجع من الفاتورة")
+    assert response.status_code == 201, response.text
+    assert _workflow_id(client, ticket["id"], agent_headers) != before
+
+
+def test_a_thanks_the_model_calls_a_problem_runs_the_pipeline(
+    client: TestClient, customer_headers, agent_headers, monkeypatch
+):
+    """The other direction of the net: the model's problem is never turned into small talk."""
+    ticket = _open_ticket(client, customer_headers, "No internet since morning.")
+    before = _workflow_id(client, ticket["id"], agent_headers)
+    _model_reads(monkeypatch, "problem")
+
+    response = _send(client, customer_headers, ticket["id"], "شكراً")
+    assert response.status_code == 201, response.text
+    assert _workflow_id(client, ticket["id"], agent_headers) != before

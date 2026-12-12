@@ -9,7 +9,13 @@ customer gets an answer without any staff member touching the ticket.
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agents.specialists.followup import KIND_QUESTION, QuestionAgent, canned_reply, followup_kind
+from agents.specialists.followup import (
+    KIND_PROBLEM,
+    KIND_QUESTION,
+    QuestionAgent,
+    canned_reply,
+    read_newest_message,
+)
 from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.security import AuthUser, get_current_user
@@ -149,16 +155,18 @@ async def send_my_message(
     )
     if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.WAITING_ON_CUSTOMER.value):
         await TicketRepository(session).set_status(ticket, TicketStatus.IN_PROGRESS)
-    # A follow-up is read on its own before anything runs (0039). A message that describes no
-    # problem is answered here, in its own language: running the workflow for it answers the
-    # ticket's original problem again and re-classifies the ticket from a thank-you. A message that
-    # does describe a problem keeps the old behaviour and the workflow runs.
-    kind = followup_kind(body.body)
-    short = canned_reply(
-        kind,
-        text=body.body,
-        first_name=(customer.name.split()[0] if customer and customer.name else None),
-    )
+    # A follow-up is read on its own before anything runs. Since 0042 the MODEL reads the newest
+    # message and says what it is; the keyword rules are a safety net that can only push a message
+    # into the pipeline (money, security, legal, the customer's own service, "still the same"),
+    # never talk a problem out of it. A message that describes no problem is answered here, in its
+    # own language; a message that does keeps the old behaviour and the workflow runs.
+    first_name = customer.name.split()[0] if customer and customer.name else None
+    kind = KIND_PROBLEM
+    if get_settings().auto_send_replies:
+        kind = await read_newest_message(
+            subject=ticket.subject, text=body.body, first_name=first_name
+        )
+    short = canned_reply(kind, text=body.body, first_name=first_name)
     if short is not None and get_settings().auto_send_replies:
         await session.commit()  # the message must be on the ticket before the reply is posted
         await workflow_service.post_ai_message(ticket.id, short)
