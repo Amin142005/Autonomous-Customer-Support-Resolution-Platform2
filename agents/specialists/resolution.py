@@ -40,6 +40,7 @@ from agents.prompts import (
     ticket_history,
 )
 from agents.specialists.base import AgentResult, elapsed_ms
+from agents.specialists.clarify import read_detail
 from rag.text import has_arabic
 
 STEP_HEADING_ENGLISH = "Steps to try:"
@@ -630,6 +631,8 @@ class ResolutionAgent:
         other_customer_markers: Iterable[str] = (),
         rule_text: str | None = None,
         refund_already_requested: bool = False,
+        policy_escalation: bool = False,
+        newest_customer_text: str | None = None,
     ) -> AgentResult[ResolutionPlan]:
         started = time.perf_counter()
         text = f"{subject}\n{body}"
@@ -652,6 +655,35 @@ class ResolutionAgent:
         refund = next((a for a in actions if a.tool == "create_refund_request"), None)
         duplicate = money.duplicate_charge(context.charges) if refund else None
         handed_over = next((a for a in actions if a.tool == "create_escalation"), None)
+
+        # 0048: ask one question when the ticket does not say enough to act on, whatever the
+        # category. A billing ticket with no symptom used to be answered from whichever article
+        # retrieval returned (CD-3131: a declined card for "I have a problem with money"), and the
+        # same shape applies to a one-line complaint in any category. Skipped when the records plan
+        # a refund (evidence, not a guess), when policy escalates the ticket (a person is taking it,
+        # so a question would only delay that), and when the customer asked us something.
+        if refund is None and not policy_escalation and not handed_over:
+            # The newest customer message decides the language and the detail, not the subject:
+            # an Arabic subject with an English message gets an English question (0046's rule).
+            enough, question = await read_detail(
+                subject=subject,
+                text=newest_customer_text or body,
+                category=classification.category,
+                first_name=_first_name(context),
+            )
+            if not enough and question:
+                return AgentResult(
+                    ResolutionPlan(
+                        summary=f"{classification.category.value}: {classification.summary}",
+                        customer_reply=question,
+                        internal_notes=(
+                            "Asked the customer what happened: the ticket does not say enough to "
+                            "act on, so no cause and no step were given."
+                        ),
+                        actions=actions,
+                    ),
+                    duration_ms=elapsed_ms(started),
+                )
 
         def offline() -> ReplyDraft:
             lines = [

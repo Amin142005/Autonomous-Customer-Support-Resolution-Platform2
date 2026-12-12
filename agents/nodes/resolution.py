@@ -11,6 +11,7 @@ from app.schemas.common import ActionStatus, ApprovalStatus
 from app.schemas.workflow import ToolCallRecord
 from app.tools import get_registry
 
+from agents import rules
 from agents.nodes.common import (
     classification_of,
     context_of,
@@ -78,6 +79,11 @@ async def resolution_planning(state: SupportState) -> dict[str, Any]:
             other_customer_markers=await _other_customer_markers(state["customer_id"]),
             rule_text=f"{state['subject']}\n{customer_text(state)}",
             refund_already_requested=await _refund_already_requested(state["ticket_id"]),
+            policy_escalation=rules.rule_escalation(
+                f"{state['subject']}\n{customer_text(state)}", state.get("plan_name")
+            )
+            is not None,
+            newest_customer_text=customer_text(state),
         )
         await tracer.llm(PLANNING, result.usage, result.duration_ms, "resolution plan")
     return finish(PLANNING, {"resolution_plan": dump(result.output)}, result.usage)

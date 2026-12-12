@@ -93,6 +93,116 @@ def rule_money_intent(text: str) -> bool:
     return bool(_MONEY_BACK_RE.search(prepared) or _MONEY_BACK_RE.search(_fold_arabic(prepared)))
 
 
+#: A symptom, per category: something the customer can say happened. The topic noun alone is not a
+#: symptom, and it is what a vague complaint is made of: "I have a problem with my bill" names the
+#: bill and nothing that happened to it, "my bill is wrong" says what is wrong. So the words that
+#: only name the subject (bill, invoice, card, price, balance, payment, internet, coverage, login,
+#: password, code, storage, quota, permission, access, signal, call) are deliberately absent here,
+#: and a message made of them alone leaves nothing to act on (CD-3131, 2026-12-12). The symptom
+#: words are taken from the demo data, so a real ticket there never falls into this net.
+_SYMPTOMS: dict[Category, str] = {
+    Category.BILLING: (
+        r"خصم|اتخصم|اخصم|انخصم|استرجاع|استرداد|تجديد|زاد|زياده|غلط|مكرر|مرتين|ناقص|اكتر"
+        r"|مابلغ|اترفض|ترفض|مرفوض|مش وصل|مفيش خصم"
+        r"|\b(?:charg|refund|declined|deduct|twice|double|overcharg|increase|went up"
+        r"|missing|not (?:received|reflected)|still being charged"
+        r"|wrong (?:amount|charge|price|total|bill|balance))"
+        r"|(?:bill|invoice|charge|amount|price|total|balance)[^.]{0,12}wrong"
+    ),
+    Category.LOGIN_ISSUE: (
+        r"مرفوض|مقفول|قفل|نسيت|مش واصل|مش بيوصل|مابلغنيش|غلط|مش قادر|مش عارف|بيفشل|مش شغال"
+        r"|منتهي|انتهت|خطا"
+        r"|\b(?:locked|rejected|forgot|expired|invalid|doesn'?t work|not working"
+        r"|can'?t (?:log|sign)|unable to (?:log|sign)|never (?:arrives|comes)"
+        r"|not (?:receiving|arriving|coming))"
+    ),
+    Category.API_FAILURE: (
+        r"خطأ|ايرور|بيفشل|مبيرجعش"
+        r"|\b(?:error|exception|timeout|refused|\d{3})\b"
+    ),
+    Category.WORKSPACE_PERMISSIONS: (
+        r"مش قادر يفتح|مش شايف|مرفوض|مقفول|مش بيتفتح"
+        r"|\b(?:can'?t (?:open|see|access)|don'?t see|denied|403|not allowed|missing)"
+    ),
+    Category.STORAGE_QUOTA: (
+        r"امتل|مليان|مش قادر ارفع|الرفع فشل|مفيش مساح|وصلت للحد|خطا في الرفع"
+        r"|\b(?:full|exceeded|can'?t upload|upload (?:fails|failed)|no space|out of space"
+        r"|over the limit)"
+    ),
+    Category.INTEGRATION: (
+        r"مش بيتوصل|مابيربطش|بيقطع الاتصال|بيفشل|فشل|مش بيعمل"
+        r"|\b(?:can'?t connect|won'?t connect|disconnect|fails?|401|not syncing"
+        r"|stops syncing)"
+    ),
+    Category.FEATURE_REQUEST: (
+        r"عايز|محتاج|نفسي|اضافه|ميزه|اقتراح|\b(?:feature|would like|wish|request|add|support for)"
+    ),
+    Category.ACCOUNT: (
+        r"اشتراك|باقه|الغاء|نقل|شريحه|بيانات|مسجل|ترقيه|تخفيض"
+        r"|\b(?:cancel|port|transfer|sim|profile|registered|upgrade|downgrade)"
+    ),
+    Category.OTHER: (
+        r"فاصل|بطيء|بطيئ|واقف|مش شغال|مش بيشتغل|بيفصل|سرعه|تقطيع|عطل|مقطوع|بيقطع|بينزل"
+        r"|مابيوصلش|بيهنج|بيوقف|بتوقف|هنج|اتاخر|متاخر|محدش جا|محدش جه|محدش رد|تشويش"
+        r"|صعب اسمع"
+        r"|\b(?:slow|offline|outage|broken|fails?|failing|stopped|not working|disconnects?"
+        r"|no (?:internet|service|connection)|keeps dropping|drops|late|no[- ]?show|noise"
+        r"|static|can'?t hear|no one (?:came|showed|replied))"
+        r"|مفيش نت|مفيش خدمه|مفيش اتصال"
+    ),
+}
+#: Any symptom, whatever its category: a message that says "charged twice" has detail even when the
+#: classifier filed it under another category, and the category only picks the question to ask.
+_ANY_SYMPTOM_RE = re.compile(
+    "|".join(f"(?:{pattern})" for pattern in _SYMPTOMS.values()), re.IGNORECASE
+)
+
+#: A question we can answer says what it wants to know ("when does the bill get issued?", "what are
+#: your opening hours?"). A question that only asks for help with a topic ("can you help me with my
+#: bill?") asks us to guess what the help is, so it is treated as the vague complaint it is.
+_ASKS_A_QUESTION = re.compile(
+    r"[?؟]"
+    r"|(?:^|[.!؟?]\s*)(?:what|when|where|why|how|who|which|whose|can|could|do|does|did|is|are"
+    r"|will|would|should|may)\b"
+    r"|(?:^|[.!؟?]\s*)(?:ايه|إيه|ليه|ازاي|إزاي|امتى|إمتى|فين|مين|هل|كام|يعني|ممكن|بتشتغلوا"
+    r"|بتفتحوا|عندكم)\b",
+    re.IGNORECASE,
+)
+_HELP_REQUEST = re.compile(
+    r"\b(?:can|could|would|will|please) (?:you |someone |somebody |anyone )?help"
+    r"|\bhelp me\b|\bhelp (?:with|on|about)\b|\bassist\b|\bsupport me\b|\bi need help\b"
+    r"|تساعدني|تساعدوني|ساعدني|ساعدوني|مساعده|محتاج مساعده|عايز مساعده|ممكن تساعد",
+    re.IGNORECASE,
+)
+
+
+def names_a_symptom(text: str) -> bool:
+    """True when the message says what happened, in any category's words.
+
+    Category-agnostic on purpose: a classifier that files "charged twice" under the wrong category
+    must not turn a ticket with real detail into a question. The category is only used to pick
+    which question to ask when there is no detail. A topic noun is not a symptom: "I have a problem
+    with my bill" says what the subject is, not what happened to it.
+    """
+    prepared = _prepare(text)
+    return bool(_ANY_SYMPTOM_RE.search(prepared) or _ANY_SYMPTOM_RE.search(_fold_arabic(prepared)))
+
+
+def asks_an_answerable_question(text: str) -> bool:
+    """True when the message asks us something we can answer, so it is answered, not questioned.
+
+    A question mark is not enough on its own, and neither is a topic: "can you help me with my
+    bill?" asks for help with the bill and says nothing else, so asking what happened is the only
+    honest reply. A factual question ("when does the bill get issued?") is answered as before.
+    """
+    prepared = _prepare(text)
+    folded = _fold_arabic(prepared)
+    asked = bool(_ASKS_A_QUESTION.search(prepared) or _ASKS_A_QUESTION.search(folded))
+    if not asked:
+        return False
+    return not bool(_HELP_REQUEST.search(prepared) or _HELP_REQUEST.search(folded))
+
+
 #: A policy case the customer states in Arabic. Each one is written as the phrase a customer
 #: actually types, because Arabic carries the request in the sentence itself instead of in a legal
 #: term: "حد دخل على حسابي" (someone got into my account) has no English "account takeover".
