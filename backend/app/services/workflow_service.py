@@ -250,11 +250,9 @@ def _escalation_acknowledgement(state: dict[str, Any]) -> str:
 
     customer = (state.get("customer_context") or {}).get("customer") or {}
     name = (customer.get("name") or "").strip()
-    summary = ((state.get("classification") or {}).get("summary") or "").strip()
     arabic = has_arabic(f"{state.get('subject') or ''}\n{state.get('body') or ''}")
     return escalation_acknowledgement(
         first_name=name.split()[0] if name else None,
-        summary=summary,
         arabic=arabic,
     )
 

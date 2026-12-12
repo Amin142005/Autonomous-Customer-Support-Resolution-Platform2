@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from app.schemas.common import Category, Severity
 
@@ -119,7 +120,11 @@ class Diagnosis(BaseModel):
     #: What the customer can do themselves, phrased to them. This is the only step list the reply
     #: is allowed to use (0044): the team's runbook used to reach the customer through the reply.
     customer_steps: list[str] = Field(default_factory=list)
-    service_status: dict[str, Any] | None = None
+    #: Filled from ``check_service_status`` after the model call (agents/nodes + troubleshooting), so
+    #: the model never produces it. Kept out of the JSON schema we send: a bare ``dict[str, Any]``
+    #: becomes ``additionalProperties: true``, which a strict ``json_schema`` provider rejects with
+    #: HTTP 400 before the call ever runs (0045). The field stays on the model and in every dump.
+    service_status: SkipJsonSchema[dict[str, Any] | None] = None
     confidence: float = Field(ge=0, le=1, default=0.7)
 
     def numbered(self) -> list[str]:

@@ -133,6 +133,29 @@ async def _approval_recorded(workflow_id: str) -> bool:
         return approval is not None and approval.status == ApprovalStatus.APPROVED.value
 
 
+def _refund_that_ran(state: SupportState, reply: str, status: str) -> str:
+    """The reply was written before the human decision; the refund sentence now has to say so (0045).
+
+    ``execute_resolution`` is where an approved refund actually runs, and it puts the plan's reply
+    back into ``final_response``. That reply was written in ``resolution_planning``, before the
+    pause, and its refund sentence asks the customer to wait for a person: the real-model run on
+    NT-3027 sent exactly that after the money had been released. The sentence is rewritten here
+    from the charge rows and the status the refund provider returned.
+    """
+    from agents import money
+    from agents.specialists.resolution import refresh_refund_statement
+
+    duplicate = money.duplicate_charge(context_of(state).charges)
+    if not duplicate:
+        return reply
+    return refresh_refund_statement(
+        reply,
+        duplicate,
+        status=status,
+        approved=state.get("approval_status") == ApprovalStatus.APPROVED.value,
+    )
+
+
 async def execute_resolution(state: SupportState) -> dict[str, Any]:
     """Run the planned actions through ``ToolRegistry``: the one path for auto and approved actions.
 
@@ -142,6 +165,7 @@ async def execute_resolution(state: SupportState) -> dict[str, Any]:
     """
     tracer = tracer_for(state)
     outcomes: list[dict[str, Any]] = []
+    refund_status: str | None = None
     async with tracer.node(EXECUTE):
         plan = plan_of(state)
         registry = get_registry()
@@ -182,8 +206,13 @@ async def execute_resolution(state: SupportState) -> dict[str, Any]:
                 row.status = status.value
                 row.result = result.data if result.ok else {"error": result.error}
             outcomes.append({"id": row_id, "tool": action.tool, "status": status.value})
+            if result.ok and action.tool == REFUND_TOOL:
+                refund_status = str((result.data or {}).get("status") or "")
         await tracer.tool_calls(EXECUTE, calls)
-    return finish(EXECUTE, {"actions": outcomes, "final_response": plan.customer_reply})
+    reply = plan.customer_reply
+    if refund_status is not None:
+        reply = _refund_that_ran(state, reply, refund_status)
+    return finish(EXECUTE, {"actions": outcomes, "final_response": reply})
 
 
 async def memory_update(state: SupportState) -> dict[str, Any]:

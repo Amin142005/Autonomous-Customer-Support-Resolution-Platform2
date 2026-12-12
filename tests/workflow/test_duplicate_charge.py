@@ -89,6 +89,13 @@ def test_approving_the_refund_actually_runs_it(client: TestClient, agent_headers
     # now the customer is told, because the action really ran
     assert "system" in [m["role"] for m in detail["messages"]]
 
+    # 0045: and it says what actually happened. The reply was written before the pause, so its
+    # refund sentence asked the customer to wait for a person who has now approved it.
+    sent = [m for m in detail["messages"] if m["role"] == "system"][-1]["body"]
+    assert "has been approved" in sent
+    assert "A team member approves it before the money moves" not in sent
+    assert "54.00" in sent and "ch_ks_2611a" in sent and "ch_ks_2611b" in sent
+
 
 def test_a_claim_the_records_do_not_confirm_goes_to_the_billing_team(
     client: TestClient, agent_headers

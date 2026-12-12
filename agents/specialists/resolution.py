@@ -155,35 +155,147 @@ def refund_statement(duplicate: Mapping[str, Any], *, arabic: bool = False) -> s
     ).strip()
 
 
+#: What the reply says once the refund has left the "waiting for a person" stage (0045).
+#: ``_REFUND_STATEMENT_*`` above is the sentence for a refund that is only planned: a team member
+#: approves it before the money moves. The run that follows the approval used to send that same
+#: reply, so the customer was told "waiting for approval" after the money had been released.
+_REFUND_APPROVED_EN = (
+    "The refund of {amount} {currency} for the duplicate charge ({first} and {second}) has been "
+    "approved. The money is being transferred now, and you will get a confirmation when it lands."
+)
+_REFUND_APPROVED_AR = (
+    "تمت الموافقة على استرداد {amount} {currency} عن الخصم المكرر ({first} و{second}). "
+    "الفلوس دلوقتي في مرحلة التحويل، وهيوصلك تأكيد لما توصل."
+)
+_REFUND_EXECUTED_EN = (
+    "We have refunded {amount} {currency} for the duplicate charge ({first} and {second}). The "
+    "money is being transferred now, and you will get a confirmation when it lands."
+)
+_REFUND_EXECUTED_AR = (
+    "تم تنفيذ استرداد {amount} {currency} عن الخصم المكرر ({first} و{second}). الفلوس دلوقتي في "
+    "مرحلة التحويل، وهيوصلك تأكيد لما توصل."
+)
+_REFUND_SETTLED_EN = (
+    "The {amount} {currency} refund for the duplicate charge ({first} and {second}) has been paid "
+    "back to you."
+)
+_REFUND_SETTLED_AR = "تم استرداد {amount} {currency} عن الخصم المكرر ({first} و{second})، والمبلغ رجع لك."
+#: Refund provider statuses that mean the money has already arrived.
+SETTLED_REFUND_STATUSES = frozenset({"completed", "settled", "succeeded", "refunded", "paid"})
+
+
+def refund_after_approval_statement(
+    duplicate: Mapping[str, Any], *, status: str = "", approved: bool = True, arabic: bool = False
+) -> str:
+    """The refund sentence for the state the records are in now, not the state before the pause."""
+    ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
+    first, second = (ids + ["", ""])[:2]
+    if str(status or "").strip().lower() in SETTLED_REFUND_STATUSES:
+        text = _REFUND_SETTLED_AR if arabic else _REFUND_SETTLED_EN
+    elif approved:
+        text = _REFUND_APPROVED_AR if arabic else _REFUND_APPROVED_EN
+    else:
+        text = _REFUND_EXECUTED_AR if arabic else _REFUND_EXECUTED_EN
+    return text.format(
+        amount=f"{float(duplicate.get('amount') or 0):.2f}",
+        currency=str(duplicate.get("currency") or ""),
+        first=first,
+        second=second,
+    ).strip()
+
+
+def _mentions_the_refund(line: str, amount: str, ids: list[str]) -> bool:
+    """True when this line carries the amount and one of the charge ids."""
+    lowered = line.lower()
+    bare = amount.rstrip("0").rstrip(".") if "." in amount else amount
+    has_amount = amount in line or (
+        bool(bare) and re.search(rf"(?<![\d.]){re.escape(bare)}(?![\d])", line) is not None
+    )
+    return has_amount and any(charge.lower() in lowered for charge in ids)
+
+
+def _above_the_sign_off(reply: str, block: str) -> str:
+    """Put ``block`` as its own paragraph above the sign-off."""
+    sign_off = _SIGN_OFF.search(reply)
+    if sign_off is None:
+        return f"{reply.rstrip()}\n\n{block}"
+    body, closing = reply[: sign_off.start()].rstrip(), reply[sign_off.start() :].strip()
+    return f"{body}\n\n{block}\n\n{closing}"
+
+
+def _reply_is_arabic(reply: str) -> bool:
+    """The reply's own language, decided by letter count.
+
+    ``has_arabic`` answers "does this text contain Arabic", which is also true for an English
+    reply that quotes the customer's Arabic words - the offline reply quotes the subject - and the
+    sentence has to match the text around it, not the quote inside it.
+    """
+    arabic = sum(1 for char in reply if "\u0600" <= char <= "\u06ff")
+    latin = sum(1 for char in reply if char.isascii() and char.isalpha())
+    return arabic > latin
+
+
+def refresh_refund_statement(
+    reply: str, duplicate: Mapping[str, Any] | None, *, status: str = "", approved: bool = True
+) -> str:
+    """Replace the pre-approval refund sentence with what happened, wherever it sits.
+
+    ``_ensure_refund_statement`` guarantees the amount and both charge ids are in the reply before
+    the human decision. That sentence asks the customer to wait for a person; once the decision is
+    made it says the opposite of the truth, and the customer read it anyway (real-model run on
+    NT-3027, 2026-12-12). The line carrying the money facts is replaced in place, so the reply
+    keeps its own shape, and a reply without it gets the sentence above the sign-off.
+    """
+    if not duplicate:
+        return reply
+    amount = f"{float(duplicate.get('amount') or 0):.2f}"
+    ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
+    sentence = refund_after_approval_statement(
+        duplicate, status=status, approved=approved, arabic=_reply_is_arabic(reply)
+    )
+    kept: list[str] = []
+    replaced = False
+    for line in reply.splitlines():
+        if _mentions_the_refund(line, amount, ids):
+            if not replaced:
+                kept.append(sentence)
+                replaced = True
+            continue
+        kept.append(line)
+    if replaced:
+        return "\n".join(kept)
+    return _above_the_sign_off(reply, sentence)
+
+
 _ESCALATION_ACK_EN = (
-    "Thanks for getting in touch about: {summary}. We have passed this to a specialist team, "
-    "who will look into it and contact you."
+    "Thanks for getting in touch. We have passed your case to a specialist team, who will look "
+    "into it and contact you."
 )
 _ESCALATION_ACK_AR = (
-    "شكراً لتواصلك بخصوص: {summary}. حوّلنا الحالة لفريق متخصص، وهيراجعها ويتواصل معاك."
+    "شكراً لتواصلك معانا. حوّلنا حالتك لفريق متخصص، وهيراجعها ويتواصل معاك."
 )
 
 
-def escalation_acknowledgement(
-    *, first_name: str | None, summary: str, arabic: bool = False
-) -> str:
+def escalation_acknowledgement(*, first_name: str | None, arabic: bool = False) -> str:
     """What the customer hears when a run hands the ticket to a person.
 
     An escalated run does not send the drafted reply: the reply prompt keeps our hand-over out of
     it, and the draft can answer a problem the ticket is no longer about. Sending nothing at all
     left a customer who reported an account takeover with silence, so this sentence is written
     here from our own fields, and it promises nothing beyond a call back.
+
+    0045: the greeting follows the message's language (it was ``Hi <name>,`` above an Arabic body),
+    and the internal classification sentence is no longer part of it. A customer read
+    "شكراً لتواصلك بخصوص: Customer reports unauthorized access to their account" - our own English
+    note inside their Arabic message. The acknowledgement only has to say we passed it on, so
+    nothing from the classification is passed in.
     """
     company = get_settings().company_name
-    topic = (summary or "your request").strip().rstrip(".")
-    greeting = f"Hi {first_name}," if first_name else "Hi,"
     if arabic:
-        body = _ESCALATION_ACK_AR.format(summary=topic)
-        closing = f"مع تحياتنا،\nفريق دعم {company}"
-    else:
-        body = _ESCALATION_ACK_EN.format(summary=topic)
-        closing = f"Best regards,\n{company} Support"
-    return f"{greeting}\n\n{body}\n\n{closing}"
+        greeting = f"أهلاً {first_name}،" if first_name else "أهلاً،"
+        return f"{greeting}\n\n{_ESCALATION_ACK_AR}\n\nمع تحياتنا،\nفريق دعم {company}"
+    greeting = f"Hi {first_name}," if first_name else "Hi,"
+    return f"{greeting}\n\n{_ESCALATION_ACK_EN}\n\nBest regards,\n{company} Support"
 
 
 #: The customer reply is a message, not an article. These caps are applied to the text that is
@@ -479,12 +591,7 @@ def _ensure_refund_statement(reply: str, duplicate: Mapping[str, Any] | None) ->
     ids = [str(charge).lower() for charge in duplicate.get("charge_ids") or []]
     if amount in reply and all(charge in lowered for charge in ids):
         return reply
-    sentence = refund_statement(duplicate, arabic=has_arabic(reply))
-    sign_off = _SIGN_OFF.search(reply)
-    if sign_off is None:
-        return f"{reply.rstrip()}\n\n{sentence}"
-    body, closing = reply[: sign_off.start()].rstrip(), reply[sign_off.start() :].strip()
-    return f"{body}\n\n{sentence}\n\n{closing}"
+    return _above_the_sign_off(reply, refund_statement(duplicate, arabic=_reply_is_arabic(reply)))
 
 
 def _past_issue(context: CustomerContext, ticket_id: str) -> str | None:

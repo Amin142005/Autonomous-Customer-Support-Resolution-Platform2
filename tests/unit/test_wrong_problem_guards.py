@@ -302,16 +302,13 @@ def test_the_escalation_acknowledgement_is_written_by_us_in_the_reply_language(m
     monkeypatch.setattr(
         resolution_module, "get_settings", lambda: SimpleNamespace(company_name="NileTel")
     )
-    english = resolution_module.escalation_acknowledgement(
-        first_name="Yasmin", summary="charged twice", arabic=False
-    )
+    english = resolution_module.escalation_acknowledgement(first_name="Yasmin", arabic=False)
     assert english.startswith("Hi Yasmin,")
-    assert "specialist team" in english and "charged twice" in english
+    assert "specialist team" in english
     assert english.rstrip().endswith("NileTel Support")
 
-    arabic = resolution_module.escalation_acknowledgement(
-        first_name="سارة", summary="حد دخل على حسابي", arabic=True
-    )
+    arabic = resolution_module.escalation_acknowledgement(first_name="سارة", arabic=True)
+    assert arabic.startswith("أهلاً سارة،")
     assert "فريق متخصص" in arabic and "NileTel" in arabic
 
 
