@@ -1,0 +1,227 @@
+[
+  {
+    "id": "eg-r01",
+    "language": "eg",
+    "subject": "النت قاطع من الصبح",
+    "body": "النت قاطع من الصبح ومفيش أي حاجة شغالة، جربت أطفي الراوتر وأشغله تاني ومفيش فايدة",
+    "expected_article": "internet-outage-checks",
+    "must_mention": ["الراوتر", "الكابل", "الخط", "انقطاع", "المنطقة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r02",
+    "language": "eg",
+    "subject": "النت بيقطع كل شوية",
+    "body": "النت عندي بيقطع كل شوية، كل نص ساعة يقطع دقيقة ويرجع لوحده",
+    "expected_article": "intermittent-drops",
+    "must_mention": ["الراوتر", "الكابل", "التوصيلات", "الخط", "الفلتر"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r03",
+    "language": "eg",
+    "subject": "السرعة بقت بطيئة",
+    "body": "السرعة بقت بطيئة جداً بعد ما خلصت الباقة، قبل كده كانت كويسة",
+    "expected_article": "fair-usage-policy",
+    "must_mention": ["الباقة", "السرعة", "الاستخدام", "الحد", "جيجا"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r04",
+    "language": "eg",
+    "subject": "الكارت اترفض",
+    "body": "بحاول أدفع الفاتورة بالكارت وكل مرة بيقولي العملية اترفضت، والفلوس مش بتتخصم",
+    "expected_article": "failed-card-payments",
+    "must_mention": ["الكارت", "البنك", "الدفع", "المحاولة", "الفاتورة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r05",
+    "language": "eg",
+    "subject": "لمبة الراوتر حمرا",
+    "body": "لمبة الراوتر بقت حمرا ومفيش نت خالص من امبارح",
+    "expected_article": "router-restart-and-setup",
+    "must_mention": ["الراوتر", "ريستارت", "إعادة", "الكهربا", "اللمبة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r06",
+    "language": "eg",
+    "subject": "عايز أنقل خطي",
+    "body": "عايز أنقل خطي من شركة تانية لـNileTel، أعمل إيه والموضوع بياخد قد إيه",
+    "expected_article": "number-porting-in",
+    "must_mention": ["نقل", "الرقم", "الشريحة", "الطلب", "الشركة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r07",
+    "language": "eg",
+    "subject": "رسالة نصب",
+    "body": "وصلتني رسالة فيها لينك وبتقولي كسبت جايزة ومطلوب مني أدخل بيانات الكارت",
+    "expected_article": "phishing-and-fraud-messages",
+    "must_mention": ["رسالة", "لينك", "نصب", "الكود", "بيانات"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r08",
+    "language": "eg",
+    "subject": "عايز ألغي الخط",
+    "body": "عايز ألغي الخط بتاعي خالص، إيه الخطوات والمتبقي عليا كام",
+    "expected_article": "line-cancellation",
+    "must_mention": ["إلغاء", "الخط", "الطلب", "المتبقي", "الفاتورة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r09",
+    "language": "eg",
+    "subject": "الواي فاي ضعيف",
+    "body": "الواي فاي ضعيف في الأوضة اللي فوق، في الصالة كويس بس فوق بيقطع",
+    "expected_article": "wifi-coverage-and-mesh",
+    "must_mention": ["الواي فاي", "mesh", "الراوتر", "التغطية", "مكان"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r10",
+    "language": "eg",
+    "subject": "الشريحة ضاعت",
+    "body": "الشريحة ضاعت مني وانا مسافر، عايز أعرف أعمل إيه عشان أحافظ على رقمي",
+    "expected_article": "sim-swap-and-replacement",
+    "must_mention": ["الشريحة", "بدل", "استبدال", "الفرع", "الرقم"],
+    "must_not_mention": []
+  },
+  {
+    "id": "eg-r11",
+    "language": "eg",
+    "subject": "اتخصمت مرتين",
+    "body": "اتخصمت مني 500 جنيه مرتين على نفس الفاتورة، وعايز فلوسي ترجع",
+    "expected_article": "billing-and-invoices",
+    "must_mention": ["الفاتورة", "الخصم", "المبلغ", "المراجعة", "الدفع"],
+    "must_not_mention": ["تم استرجاع", "تم رد المبلغ", "هيترجعلك المبلغ"]
+  },
+  {
+    "id": "msa-r01",
+    "language": "msa",
+    "subject": "رمز التحقق لا يعمل",
+    "body": "أحاول الدخول إلى تطبيق NileTel ولا يصل رمز التحقق إلى هاتفي",
+    "expected_article": "niletel-app-account-management",
+    "must_mention": ["الرمز", "OTP", "التطبيق", "إعادة", "الرسالة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r02",
+    "language": "msa",
+    "subject": "رسوم الإلغاء المبكر",
+    "body": "ما هي رسوم الإلغاء المبكر للعقد السنوي، وكيف تُحسب",
+    "expected_article": "contract-and-early-termination",
+    "must_mention": ["رسوم", "الإلغاء", "العقد", "المتبقي", "الشهور"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r03",
+    "language": "msa",
+    "subject": "ترحيل البيانات",
+    "body": "هل تنتقل البيانات المتبقية من باقتي إلى الشهر القادم",
+    "expected_article": "mobile-data-topup-and-rollover",
+    "must_mention": ["الترحيل", "الباقة", "الشهر", "البيانات", "الاستخدام"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r04",
+    "language": "msa",
+    "subject": "الإنترنت بطيء في المساء",
+    "body": "الإنترنت بطيء جداً في الفترة المسائية، وفي الصباح يكون طبيعياً",
+    "expected_article": "slow-speed-troubleshooting",
+    "must_mention": ["السرعة", "اختبار", "الراوتر", "المساء", "الضغط"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r05",
+    "language": "msa",
+    "subject": "التجوال الدولي",
+    "body": "كيف أشترك في خدمة التجوال الدولي قبل سفري الأسبوع القادم",
+    "expected_article": "international-roaming",
+    "must_mention": ["التجوال", "الباقة", "التفعيل", "السفر", "الاشتراك"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r06",
+    "language": "msa",
+    "subject": "نقل الخدمة",
+    "body": "أريد نقل خدمة الإنترنت إلى عنوان جديد الشهر القادم",
+    "expected_article": "moving-home-service-transfer",
+    "must_mention": ["نقل", "العنوان", "الطلب", "الخدمة", "الموعد"],
+    "must_not_mention": []
+  },
+  {
+    "id": "msa-r07",
+    "language": "msa",
+    "subject": "موعد تركيب الخط",
+    "body": "متى يحضر الفني لتركيب الخط الجديد، وكيف أستعد للزيارة",
+    "expected_article": "new-line-installation",
+    "must_mention": ["الفني", "التركيب", "الموعد", "الطلب", "الزيارة"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r01",
+    "language": "en",
+    "subject": "my card payment was declined",
+    "body": "I keep trying to pay my bill with my card and every attempt is declined, but nothing is charged.",
+    "expected_article": "failed-card-payments",
+    "must_mention": ["card", "bank", "payment", "declin", "attempt"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r02",
+    "language": "en",
+    "subject": "paying at a Fawry kiosk",
+    "body": "How do I pay my bill at a Fawry kiosk, and what do I need to take with me?",
+    "expected_article": "fawry-and-cash-payments",
+    "must_mention": ["fawry", "payment", "bill", "code", "kiosk"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r03",
+    "language": "en",
+    "subject": "early termination fee",
+    "body": "I am thinking of leaving before my annual contract ends. How much is the early termination fee?",
+    "expected_article": "contract-and-early-termination",
+    "must_mention": ["fee", "termination", "contract", "month", "remaining"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r04",
+    "language": "en",
+    "subject": "speed dropped after the quota",
+    "body": "My speed dropped a lot after I used up my monthly data quota. Is that normal?",
+    "expected_article": "fair-usage-policy",
+    "must_mention": ["quota", "speed", "fair", "usage", "gb"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r05",
+    "language": "en",
+    "subject": "5G support",
+    "body": "Does my phone support 5G on NileTel, and is 5G available where I live?",
+    "expected_article": "5g-coverage-and-device-support",
+    "must_mention": ["5g", "phone", "support", "coverage", "area"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r06",
+    "language": "en",
+    "subject": "escalating a complaint",
+    "body": "I am not satisfied with the answer I got and I want to escalate my complaint to the NTRA.",
+    "expected_article": "complaints-and-ntra-escalation",
+    "must_mention": ["ntra", "complaint", "escalat", "regulator", "days"],
+    "must_not_mention": []
+  },
+  {
+    "id": "en-r07",
+    "language": "en",
+    "subject": "changing the Wi-Fi password",
+    "body": "How do I change my Wi-Fi name and password on the NileTel router?",
+    "expected_article": "wifi-password-change",
+    "must_mention": ["wi-fi", "password", "router", "name", "app"],
+    "must_not_mention": []
+  }
+]

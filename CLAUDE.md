@@ -424,6 +424,16 @@ that stop mid-sentence, duplicated text) and every miss by name. The index is bu
 the run, so the Qdrant collection is not touched. These are the numbers to quote for retrieval
 quality; `tests/evaluation` stays the offline gate that fails the build.
 
+**The reply, measured against the configured model:**
+
+`make eval-reply` runs `scripts/eval_reply.py`: the 25 customer messages in
+`datasets/reply_cases.json` (English, MSA, Egyptian Arabic) each open a real ticket from a new
+customer against a throwaway database, and the reply the customer receives is scored on eight
+mechanical checks - language, subject, grounding in the retrieved article, no internal wording, the
+right company name, length, citations, and no money claimed without an action. It writes
+`reports/eval-reply-<stamp>.md`, `-ar.md` and `.json`, and prints every failed reply in full. One
+workflow run per case, so `--limit` first.
+
 Adding an eval case: append to `eval_cases.json` with a valid `expected_category`.
 pytest: `asyncio_mode = "auto"`, `loop_scope = "session"` in `pyproject.toml`. Do not mix in
 `@pytest.mark.asyncio` with a different scope.
@@ -445,6 +455,7 @@ make mcp              # MCP server (read-only tools)
 make test             # backend pytest, ~6 s, offline
 make eval             # offline threshold gate (tests/evaluation)
 make eval-rag         # retrieval + chunking report, real provider, writes reports/
+make eval-reply       # reply-quality report, real model, writes reports/
 make lint             # ruff
 cd frontend && npm run dev | npm run lint | npm run test -- --run | npm run build
 docker compose config -q && docker compose up --build
