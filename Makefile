@@ -29,10 +29,15 @@ lint:
 	uv run ruff check .
 
 # ---- Phase 14: evaluation and delivery ----
-.PHONY: eval smoke terraform-validate compose-check
+.PHONY: eval eval-rag smoke terraform-validate compose-check
 
 eval:
 	uv run pytest tests/evaluation -q
+
+# Retrieval and chunking measured against the configured provider, with a written report.
+# Needs a real EMBEDDING_PROVIDER (and LLM_PROVIDER for the last pass); see scripts/eval_rag.py.
+eval-rag:
+	uv run python scripts/eval_rag.py
 
 compose-check:
 	docker compose config -q

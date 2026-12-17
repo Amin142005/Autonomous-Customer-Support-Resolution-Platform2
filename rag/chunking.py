@@ -94,9 +94,16 @@ def split_sections(body: str, default_heading: str) -> list[tuple[str, str]]:
     return result
 
 
-def window(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
+def window(
+    text: str, size: int | None = None, overlap: int | None = None
+) -> list[str]:
     """Cut ``text`` into windows of at most ``size`` characters, each starting ``overlap`` before
-    the previous one ended. Cuts prefer a whitespace boundary so words are not split."""
+    the previous one ended. Cuts prefer a whitespace boundary so words are not split.
+
+    Both default to the project constants; the evaluation passes its own to compare sizes.
+    """
+    size = CHUNK_SIZE if size is None else size
+    overlap = CHUNK_OVERLAP if overlap is None else overlap
     if size <= overlap:
         raise ValueError("size must be larger than overlap")
     if len(text) <= size:
@@ -116,11 +123,17 @@ def window(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> l
     return [piece for piece in pieces if piece]
 
 
-def chunk_article(article: Mapping[str, Any]) -> list[Chunk]:
-    """Chunk one article record (``id, slug, title, category, body``)."""
+def chunk_article(
+    article: Mapping[str, Any], size: int | None = None, overlap: int | None = None
+) -> list[Chunk]:
+    """Chunk one article record (``id, slug, title, category, body``).
+
+    ``size`` and ``overlap`` default to the project constants; the chunk-size evaluation cuts the
+    same article at several sizes to measure what the choice costs in retrieval.
+    """
     chunks: list[Chunk] = []
     for heading, text in split_sections(article["body"], article["title"]):
-        for piece in window(text):
+        for piece in window(text, size, overlap):
             ordinal = len(chunks)
             chunks.append(
                 Chunk(

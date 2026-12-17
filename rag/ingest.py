@@ -21,14 +21,23 @@ async def ingest_articles(
     *,
     recreate: bool = True,
     cache: Any | None = None,
+    chunk_size: int | None = None,
+    chunk_overlap: int | None = None,
 ) -> IngestResult:
     """Index ``articles`` (records with ``id, slug, title, category, body``).
 
     ``recreate=True`` empties the collection first, so a deleted or renamed article cannot linger.
     Cached retrievals are dropped either way because their answers may now be wrong.
+
+    ``chunk_size`` and ``chunk_overlap`` default to the project constants; the chunk-size
+    evaluation builds a separate index per size.
     """
     store = store or get_vector_store()
-    chunks: list[Chunk] = [chunk for article in articles for chunk in chunk_article(article)]
+    chunks: list[Chunk] = [
+        chunk
+        for article in articles
+        for chunk in chunk_article(article, chunk_size, chunk_overlap)
+    ]
     if recreate:
         await store.delete(None)
     await store.add_documents(chunks)

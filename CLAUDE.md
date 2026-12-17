@@ -414,6 +414,16 @@ temp SQLite, `CHECKPOINT_DB_PATH=:memory:`). Auth fixtures: `agent_headers`, `ad
 | citation rate | ≥ 0.90 |
 | grounding rate (steps present in reply) | ≥ 0.90 |
 
+**Retrieval and chunking, measured against the real provider:**
+
+`make eval-rag` runs `scripts/eval_rag.py`: the 68 questions in `datasets/retrieval_questions.json`
+(English, Modern Standard Arabic, Egyptian Arabic, one expected article each) asked against an index
+built at several chunk sizes, and it writes `reports/eval-rag-<stamp>.md`, `-ar.md` and `.json`. It
+reports hit@1/3/5 and MRR per language, the chunk profile (chunks per article, characters, chunks
+that stop mid-sentence, duplicated text) and every miss by name. The index is built in memory for
+the run, so the Qdrant collection is not touched. These are the numbers to quote for retrieval
+quality; `tests/evaluation` stays the offline gate that fails the build.
+
 Adding an eval case: append to `eval_cases.json` with a valid `expected_category`.
 pytest: `asyncio_mode = "auto"`, `loop_scope = "session"` in `pyproject.toml`. Do not mix in
 `@pytest.mark.asyncio` with a different scope.
@@ -433,6 +443,8 @@ make demo             # CD-1002 refund end-to-end in terminal (pauses for approv
 make demo TICKET=CD-1005
 make mcp              # MCP server (read-only tools)
 make test             # backend pytest, ~6 s, offline
+make eval             # offline threshold gate (tests/evaluation)
+make eval-rag         # retrieval + chunking report, real provider, writes reports/
 make lint             # ruff
 cd frontend && npm run dev | npm run lint | npm run test -- --run | npm run build
 docker compose config -q && docker compose up --build

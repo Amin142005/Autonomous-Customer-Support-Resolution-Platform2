@@ -1,12 +1,14 @@
-"""P5-5: retrieval quality, measured. 22 questions, one expected article each.
+"""P5-5: retrieval quality, measured. 68 questions, one expected article each.
 
     python scripts/eval_retrieval.py            # the configured settings, hit@3
     python scripts/eval_retrieval.py --ab       # fused only, +rewrite, +rerank, both (4 passes)
     python scripts/eval_retrieval.py --mode semantic
 
 ``hit@3`` is the share of questions whose expected article is in the top three. The question set
-covers the same knowledge base from three directions: English, Modern Standard Arabic, and Egyptian
-colloquial, because that last one is what customers actually type and it is the hardest.
+lives in ``datasets/retrieval_questions.json`` and covers the same knowledge base from three
+directions: English, Modern Standard Arabic, and Egyptian colloquial, because that last one is what
+customers actually type and it is the hardest. For the numbers, the chunk-size comparison and the
+report file, use ``scripts/eval_rag.py``.
 
 Everything runs through the real retrieval path (``rag.retriever.retrieve``), so the numbers include
 the rewrite, the fusion, the boosts and the rerank exactly as a ticket would see them. ``--ab`` runs
@@ -29,95 +31,17 @@ sys.path.insert(0, str(_ROOT / "backend"))
 
 from app.core.config import get_settings
 
+from rag.evaluation import load_questions
 from rag.retriever import retrieve
 from rag.vector_store import get_vector_store
 
 TOP_K = 3
 
-# (id, language, question, the article that answers it)
+# The questions live in ``datasets/retrieval_questions.json`` so the chunk-size evaluation
+# (``scripts/eval_rag.py``) asks the same ones and the two runs can be compared.
+QUESTIONS = load_questions()
 QUERIES: list[tuple[str, str, str, str]] = [
-    ("en-01", "en", "my verification code is not working", "niletel-app-account-management"),
-    ("en-02", "en", "my card payment was declined", "failed-card-payments"),
-    ("en-03", "en", "how do I pay my bill at a Fawry kiosk", "fawry-and-cash-payments"),
-    ("en-04", "en", "my internet keeps disconnecting every few minutes", "intermittent-drops"),
-    ("en-05", "en", "how much is the early termination fee", "contract-and-early-termination"),
-    ("en-06", "en", "I want to move my number from Vodafone to NileTel", "number-porting-in"),
-    (
-        "en-07",
-        "en",
-        "someone called me asking for my OTP and said they are from NileTel",
-        "phishing-and-fraud-messages",
-    ),
-    ("en-08", "en", "my speed dropped after I used up my data quota", "fair-usage-policy"),
-    ("msa-01", "msa", "رمز التحقق لا يعمل", "niletel-app-account-management"),
-    ("msa-02", "msa", "كيف أغير كلمة سر الواي فاي", "wifi-password-change"),
-    ("msa-03", "msa", "أريد إلغاء الخط نهائياً", "line-cancellation"),
-    ("msa-04", "msa", "ما هي رسوم الإلغاء المبكر للعقد", "contract-and-early-termination"),
-    ("msa-05", "msa", "الإنترنت بطيء جداً في المساء", "slow-speed-troubleshooting"),
-    ("msa-06", "msa", "أريد استبدال شريحة مفقودة", "sim-swap-and-replacement"),
-    ("msa-07", "msa", "كيف أشترك في التجوال الدولي", "international-roaming"),
-    ("eg-01", "eg", "رقمى متحولش", "number-porting-in"),
-    ("eg-02", "eg", "النت عندي بيقطع كل شوية", "intermittent-drops"),
-    ("eg-03", "eg", "الكارت اترفض ومش عارف أدفع", "failed-card-payments"),
-    ("eg-04", "eg", "عايز ألغي الخط بتاعي", "line-cancellation"),
-    ("eg-05", "eg", "الواي فاي مش واصل في أوضة النوم", "wifi-coverage-and-mesh"),
-    ("eg-06", "eg", "السرعة بقت بطيئة بعد ما خلصت الباقة", "fair-usage-policy"),
-    ("eg-07", "eg", "الشريحة ضاعت مني أعمل إيه", "sim-swap-and-replacement"),
-    # Second question per article, so every one of the 28 is covered at least twice.
-    ("en-09", "en", "does my phone support 5G on NileTel", "5g-coverage-and-device-support"),
-    (
-        "en-10",
-        "en",
-        "is there an outage in my area and when will it be fixed",
-        "area-outages-and-etrs",
-    ),
-    ("en-11", "en", "why is there a prorated charge on my bill", "how-to-read-your-bill"),
-    (
-        "en-12",
-        "en",
-        "I want to escalate my complaint to the NTRA",
-        "complaints-and-ntra-escalation",
-    ),
-    ("en-13", "en", "how do I activate roaming before I travel", "international-roaming"),
-    ("en-14", "en", "no internet at all, what should I check first", "internet-outage-checks"),
-    ("en-15", "en", "does unused data roll over to next month", "mobile-data-topup-and-rollover"),
-    (
-        "en-16",
-        "en",
-        "I am moving to a new apartment, how do I transfer my line",
-        "moving-home-service-transfer",
-    ),
-    ("en-17", "en", "which ways can I pay my bill", "payment-methods"),
-    ("en-18", "en", "I want to downgrade my plan", "plan-upgrades-and-downgrades"),
-    ("en-19", "en", "how do I factory reset my router", "router-restart-and-setup"),
-    ("en-20", "en", "my speed test shows less than my plan speed", "slow-speed-troubleshooting"),
-    ("en-21", "en", "I need a static IP for my company cameras", "static-ip-for-business"),
-    ("en-22", "en", "how do I turn on voicemail", "voicemail-and-call-features"),
-    ("en-23", "en", "how do I change my Wi-Fi password", "wifi-password-change"),
-    ("msa-08", "msa", "هل التغطية 5G متاحة في القاهرة الجديدة", "5g-coverage-and-device-support"),
-    ("msa-09", "msa", "متى تصدر الفاتورة الشهرية", "billing-and-invoices"),
-    ("msa-10", "msa", "كيف أقرأ بنود الفاتورة", "how-to-read-your-bill"),
-    ("msa-11", "msa", "شحنت بيانات إضافية ولم تُضف", "mobile-data-topup-and-rollover"),
-    ("msa-12", "msa", "متى يحضر الفني لتركيب الخط الجديد", "new-line-installation"),
-    ("msa-13", "msa", "ما طرق دفع الفاتورة المتاحة", "payment-methods"),
-    ("msa-14", "msa", "أريد ترقية الباقة في منتصف الشهر", "plan-upgrades-and-downgrades"),
-    ("msa-15", "msa", "هل يمكن الحصول على IP ثابت للشركة", "static-ip-for-business"),
-    ("msa-16", "msa", "التغطية ضعيفة في الغرف البعيدة، هل يوجد Mesh", "wifi-coverage-and-mesh"),
-    ("eg-08", "eg", "في انقطاع في المنطقة ولا لأ وإمتى هيرجع", "area-outages-and-etrs"),
-    ("eg-09", "eg", "مش راضي عن الرد وعايز أشتكي للجهاز", "complaints-and-ntra-escalation"),
-    ("eg-10", "eg", "دفعت في فوري وبعد ساعتين لسه مش ظاهر", "fawry-and-cash-payments"),
-    ("eg-11", "eg", "النت واقف خالص أعمل إيه الأول", "internet-outage-checks"),
-    ("eg-12", "eg", "هانتقل لشقة جديدة أعمل إيه في الخط", "moving-home-service-transfer"),
-    ("eg-13", "eg", "تركيب خط جديد بيكلف كام", "new-line-installation"),
-    (
-        "eg-14",
-        "eg",
-        "واحد اتصل بي وقالي أنا من NileTel وعايز الكود",
-        "phishing-and-fraud-messages",
-    ),
-    ("eg-15", "eg", "الراوتر محتاج ريستارت إزاي", "router-restart-and-setup"),
-    ("eg-16", "eg", "عايز أشغل البريد الصوتي", "voicemail-and-call-features"),
-    ("eg-17", "eg", "الفاتورة بتنزل إمتى كل شهر", "billing-and-invoices"),
+    (q.id, q.language, q.text, q.expected_slug) for q in QUESTIONS
 ]
 
 LANGUAGES = ("en", "msa", "eg")
