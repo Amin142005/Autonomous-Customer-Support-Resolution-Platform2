@@ -11,7 +11,7 @@ the same model give the same numbers:
 |---|---|
 | language | the reply is written in the language the customer wrote in |
 | subject | the reply names at least one of the case's key terms (it is about the right thing) |
-| grounded | the steps the reply sends appear in the article it retrieved |
+| grounded | the words of each step are in the article it retrieved, after the Arabic spelling is normalized |
 | no_leak | no internal note, heading, citation or diagnosis wording reached the customer |
 | short | at most ``MAX_REPLY_STEPS`` steps and ``MAX_REPLY_CHARS`` characters |
 | cited | the run carries citations, all of them knowledge-base ones |
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rag.text import tokenize
+from rag.text import normalize, stem
 
 CASES_PATH = Path(__file__).resolve().parents[1] / "datasets" / "reply_cases.json"
 
@@ -46,8 +46,11 @@ ARABIC_SHARE = 0.40  # below this the reply counts as written in Latin script
 LIST_LINE = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+")
 # Names that mean the reply left the desk it is supposed to be working for.
 OTHER_COMPANIES = ("clouddesk", "zendesk", "freshdesk", "intercom", "salesforce")
-# A step counts as grounded when this much of it is in the article it came from.
-GROUNDED_SHARE = 0.6
+# A step counts as grounded when this much of its words are in the article it came from. 0.4 and
+# not 0.6, because an Arabic reply paraphrases the article ("اقفل الكهربا" -> "افصل الراوتر عن
+# الكهرباء") and the normalized words that survive are the content words, not the whole sentence.
+GROUNDED_SHARE = 0.4
+# A step needs this many words before it is worth comparing at all.
 MIN_STEP_TOKENS = 3
 
 # Wording that belongs to the desk, never to the customer.
@@ -107,6 +110,77 @@ CHECK_LABELS_AR = {
     "cited": "فيه citations من الـknowledge base",
     "no_money_claim": "مفيش كلام عن فلوس اتحركت من غير إجراء",
 }
+
+
+# --------------------------------------------------------------------------------------------
+# comparing words, not spellings
+# --------------------------------------------------------------------------------------------
+# Arabic diacritics (harakat), Quranic marks and tatweel: decoration on a word, never part of it.
+ARABIC_MARKS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+# One spelling per sound, so the same word written two ways is one word.
+LETTER_FOLDS = str.maketrans(
+    {
+        "أ": "ا",  # alef with hamza above
+        "إ": "ا",  # alef with hamza below
+        "آ": "ا",  # alef with madda
+        "ٱ": "ا",  # alef wasla
+        "ة": "ه",  # taa marbuta
+        "ى": "ي",  # alef maqsura
+        "ؤ": "و",  # waw with hamza
+        "ئ": "ي",  # yaa with hamza
+    }
+)
+# Arabic-Indic and Eastern Arabic-Indic digits: ٣٠ and ۳۰ are 30.
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def normalize_text(text: str) -> str:
+    """One spelling for a whole text before any word is compared.
+
+    Drops the diacritics and the tatweel, folds the hamza forms of alef, taa marbuta, alef maqsura,
+    waw and yaa, drops a bare hamza (so الكهرباء and الكهربا are one word), turns Arabic-Indic digits
+    into ASCII ones, and lowercases Latin. Nothing here knows about the desk or the model, so the
+    same text always normalizes to the same string.
+    """
+    folded = ARABIC_MARKS.sub("", (text or "").lower())
+    folded = folded.translate(LETTER_FOLDS).translate(ARABIC_DIGITS)
+    return folded.replace("ء", "")
+
+
+def _word_key(word: str) -> str:
+    """One word in the form the comparison uses: normalized, no و/ال prefix, English suffix gone."""
+    return stem(normalize(normalize_text(word)))
+
+
+# Words that carry no grounding signal: Arabic function and politeness words and the English
+# equivalents. One list, folded through the same pass as the text, so every spelling meets here.
+GROUNDING_STOPWORDS = frozenset(
+    _word_key(word)
+    for word in """
+    ثم عن من في على إلى الى مع أو او و لو إذا اذا أن ان التي الذي هذا هذه هو هي ذلك كان كانت
+    لا ما يا قد كل بعد قبل بين حتى اي أي هل لم لن لكن كما به له فيه فيها مش ده دي دول كده بقى
+    كمان يعني جدا اوي أوي اللي احنا هما انت انتي حضرتك بس أم ام بك لنا لك
+    الرجاء يرجى برجاء تأكد تحقق قم لو سمحت فضلك
+    a an and are as at be but by can do for from had has have how if in into is it its my no not
+    of on or our so that the their them then there these they this to up was we were what when
+    which who will with you your please kindly ensure make sure check
+    """.split()  # noqa: SIM905 - one list a reader can take in at a glance
+)
+
+
+def grounding_tokens(text: str) -> list[str]:
+    """The words a grounding comparison looks at: normalized, stopwords dropped, stems kept.
+
+    The stopwords go because they say how a sentence is built, not what it is about: a step that
+    opens with "الرجاء" or "ثم" is not more grounded for it.
+    """
+    tokens: list[str] = []
+    for raw in WORD.findall(normalize_text(text)):
+        key = _word_key(raw)
+        if key and key not in GROUNDING_STOPWORDS:
+            tokens.append(key)
+    return tokens
 
 
 # --------------------------------------------------------------------------------------------
@@ -202,16 +276,22 @@ def steps_of(reply: str) -> list[str]:
 
 
 def grounded_share(steps: Sequence[str], article_text: str) -> float:
-    """The share of steps whose words are in the article the reply was built from."""
-    pool = set(tokenize(article_text))
-    checked = [step for step in steps if len(tokenize(step)) >= MIN_STEP_TOKENS]
+    """The share of steps whose words are in the article the reply was built from.
+
+    Both sides go through ``grounding_tokens`` first, so the comparison is between the words a
+    sentence is made of and not between its spellings: the article's "اقفل الكهربا 30 ثانية" and a
+    reply's "افصل الراوتر عن الكهرباء لمدة 30 ثانية" share their content words once the Arabic is
+    normalized, even though almost no token is identical on the page.
+    """
+    pool = set(grounding_tokens(article_text))
+    checked = [step for step in steps if len(grounding_tokens(step)) >= MIN_STEP_TOKENS]
     if not checked:
         return 1.0
     if not pool:
         return 0.0
     found = 0
     for step in checked:
-        tokens = set(tokenize(step))
+        tokens = set(grounding_tokens(step))
         if len(tokens & pool) / len(tokens) >= GROUNDED_SHARE:
             found += 1
     return found / len(checked)
@@ -451,7 +531,8 @@ def render_markdown(report: ReplyReport) -> str:
     out.append("")
     out.append(
         "*Each check is a fact about the reply text, not a second model's opinion: the language is "
-        "read from the letters, the steps are looked for in the article the run retrieved, the "
+        "read from the letters, the words of each step are looked for in the article the run "
+        "retrieved after the Arabic spelling is normalized (الكهرباء = الكهربا, ٣٠ = 30), the "
         "internal wording is matched against the desk's own headings, and the length is counted "
         "against the limits the code enforces.*"
     )
@@ -606,9 +687,10 @@ def render_markdown_ar(report: ReplyReport) -> str:
     )
     out.append("")
     out.append(
-        "*كل فحص هنا حقيقة في نص الرد، مش رأي موديل تاني: اللغة بتتقري من الحروف، والخطوات بتتدور "
-        "في المقالة اللي الرن جابها، والكلام الداخلي بيتقارن بعناوين الديسك نفسها، والطول بيتعد "
-        "على الحدود اللي الكود نفسه بيفرضها.*"
+        "*كل فحص هنا حقيقة في نص الرد، مش رأي موديل تاني: اللغة بتتقري من الحروف، وكلام كل خطوة "
+        "بيتدور في المقالة اللي الرن جابها بعد ما الإملاء العربي يتوحد (الكهرباء = الكهربا، ٣٠ = "
+        "30)، والكلام الداخلي بيتقارن بعناوين الديسك نفسها، والطول بيتعد على الحدود اللي الكود نفسه "
+        "بيفرضها.*"
     )
     out.append("")
 
@@ -722,6 +804,15 @@ def default_notes() -> list[tuple[str, str]]:
             "replies in section 4 and judge those yourself."),
             ("الفحوصات ميكانيكية بقصد. «عن الموضوع الصح» معناها إن الرد فيه واحد من كلمات الحالة "
             "الأساسية، مش إن الإجابة صح. اقرا الردود اللي وقعت في القسم ٤ واحكم بنفسك."),
+        ),
+        (
+            ("The grounding check compares normalized words, not meanings: a step that rephrases the "
+            "article in words the article never uses still scores zero, and a step that copies the "
+            "article's words without being the right fix scores high. Read the failed replies in "
+            "section 4 and judge those yourself."),
+            ("فحص الـgrounding بيقارن كلمات بعد توحيد الإملاء، مش معاني: خطوة بتعيد صياغة المقالة "
+            "بكلمات المقالة ما استخدمتهاش بتاخد صفر، وخطوة ناقلة كلام المقالة من غير ما تكون الحل "
+            "الصح بتاخد درجة عالية. اقرا الردود اللي وقعت في القسم ٤ واحكم بنفسك."),
         ),
         (
             ("The cases are written by us in the customer's voice against the NileTel demo knowledge "

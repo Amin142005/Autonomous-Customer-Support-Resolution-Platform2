@@ -14,14 +14,17 @@ from app.services.seed_service import load_article_files
 from rag.reply_eval import (
     CHECK_LABELS,
     CHECK_NAMES,
+    GROUNDED_SHARE,
     ReplyCase,
     ReplyReport,
     ReplyRun,
     default_notes,
     evaluate,
     grounded_share,
+    grounding_tokens,
     language_counts,
     load_reply_cases,
+    normalize_text,
     render_markdown,
     render_markdown_ar,
     reply_language,
@@ -117,6 +120,76 @@ def test_grounding_counts_the_steps_that_come_from_the_article():
     invented = ["اتصل بخط ساخن 19999 واطلب رقم شكوى", "غيّر الباسورد من التطبيق"]
     assert grounded_share(invented, _run(GOOD_AR).article_text) == 0.0
     assert grounded_share([], "أي نص") == 1.0, "a reply with no steps has nothing to ground"
+
+
+# --------------------------------------------------------------------------------------------
+# the same words, written differently
+# --------------------------------------------------------------------------------------------
+# The article says "اقفل الكهربا 30 ثانية، شغّلها"; a real reply said the same instruction as
+# "افصل الراوتر عن الكهرباء لمدة 30 ثانية ثم أعد تشغيله". Two spellings, one instruction, and the
+# comparison has to see that or it scores a grounded reply at zero.
+ROUTER_STEP = "افصل الراوتر عن الكهرباء لمدة 30 ثانية ثم أعد تشغيله."
+
+
+@pytest.fixture(scope="module")
+def router_article(articles) -> str:
+    return next(
+        article["body"] for article in articles if article["slug"] == "router-restart-and-setup"
+    )
+
+
+def test_the_arabic_spelling_is_normalized_before_anything_is_compared():
+    assert normalize_text("تأكّـد") == "تاكد", "diacritic and tatweel are decoration"
+    assert normalize_text("الكهرباء") == "الكهربا", "a bare hamza is spelling"
+    assert normalize_text("٣٠ ثانية ۳۰") == "30 ثانيه 30", "Arabic-Indic digits are 0-9"
+    assert normalize_text("إعادة الأب إلى البيت") == "اعاده الاب الي البيت"
+    assert normalize_text("Restart THE Router") == "restart the router"
+
+
+def test_politeness_and_function_words_never_count_as_grounding():
+    assert grounding_tokens("الرجاء ثم عن من في على إلى مع أو و إذا أن الذي هذا") == []
+    assert grounding_tokens("please kindly make sure you then check the router") == ["router"]
+    # A content word must survive the same pass, or a step loses its evidence.
+    assert grounding_tokens("الكهرباء") == ["كهربا"]
+
+
+def test_arabic_digits_read_as_the_same_number():
+    assert grounding_tokens("٣٠ ثانية") == grounding_tokens("30 ثانية") == ["30", "ثانيه"]
+
+
+def test_an_arabic_paraphrase_of_the_article_counts_as_grounded(router_article):
+    assert grounded_share([ROUTER_STEP], router_article) == 1.0
+    check = evaluate(
+        _case(),
+        _run(
+            f"1. {ROUTER_STEP}",
+            article_text=router_article,
+            retrieved_articles=("router-restart-and-setup",),
+            citations=("kb://router-restart-and-setup#arabic",),
+        ),
+        company="NileTel",
+    )
+    assert check.passed("grounded"), check.grounded_share
+
+
+def test_an_invented_step_is_still_not_grounded(router_article):
+    invented = ["هنبعتلك فني بكرة", "هنعملك خصم على الفاتورة الجاية"]
+    assert grounded_share(invented, router_article) == 0.0
+    check = evaluate(
+        _case(),
+        _run(
+            "1. هنبعتلك فني بكرة",
+            article_text=router_article,
+            retrieved_articles=("router-restart-and-setup",),
+            citations=("kb://router-restart-and-setup#arabic",),
+        ),
+        company="NileTel",
+    )
+    assert not check.passed("grounded")
+
+
+def test_the_grounding_share_is_the_documented_one():
+    assert GROUNDED_SHARE == 0.4
 
 
 # --------------------------------------------------------------------------------------------
@@ -219,6 +292,7 @@ def test_the_english_report_has_every_check_and_names_the_failures():
         assert CHECK_LABELS[name] in text
     assert "en-x01" in text and "failed" in text
     assert "CloudDesk" in text, "the failed reply is shown in full, not just counted"
+    assert "normalized" in text, "the grounding check is word overlap after normalization"
 
 
 def test_the_arabic_report_says_the_same_thing_in_arabic():
