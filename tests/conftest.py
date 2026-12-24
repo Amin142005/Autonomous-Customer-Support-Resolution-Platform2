@@ -24,12 +24,27 @@ _OFFLINE_ENV = {
     # NileTel demo) can never decide what the tests see.
     "SAMPLE_DATA_DIR": "sample_data",
     "EMAIL_BACKEND": "mock",
+    # The retrieval tests assert that the rewrite and the rerank happen. Say so here rather than
+    # inherit it: QUERY_REWRITE_ENABLED=false in a .env (the state after the December tuning)
+    # turns both into no-ops and every one of those tests fails for a reason it cannot see.
+    "QUERY_REWRITE_ENABLED": "true",
+    "RETRIEVAL_RERANK_ENABLED": "true",
 }
 os.environ.update(_OFFLINE_ENV)
 
 import pytest
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from fastapi.testclient import TestClient
+
+# The environment above is the suite's whole configuration, so the app must not read a developer's
+# .env on top of it. `Settings` loads that file whenever it exists, and a variable that a test
+# leaves unset or empties then falls back to whatever the machine is set up for: the NileTel demo's
+# SAMPLE_DATA_DIR and COMPANY_NAME, its JWT_SECRET=change-me, QUERY_REWRITE_ENABLED=false. A suite
+# that is green in CI then fails on the developer's own laptop, in tests that never mention .env.
+# Dropping the dotenv source before the first Settings() is built keeps every test on the values it
+# states: tests/unit/test_config_logging.py already builds its settings with _env_file=None, and
+# this makes that the rule for the whole suite instead of one file's habit.
+Settings.model_config["env_file"] = None
 
 
 @pytest.fixture(scope="session")
