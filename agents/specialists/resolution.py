@@ -39,8 +39,8 @@ from agents.prompts import (
     memory_facts,
     ticket_history,
 )
-from agents.specialists.base import AgentResult, elapsed_ms
-from agents.specialists.clarify import read_detail
+from agents.specialists.base import AgentResult, elapsed_ms, excerpt_facts
+from agents.specialists.clarify import article_covers, asks_only, read_detail
 from rag.text import has_arabic
 
 STEP_HEADING_ENGLISH = "Steps to try:"
@@ -550,6 +550,27 @@ def drop_article_references(reply: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
 
 
+#: Our own work, never the customer's: a passage about the team is not an answer to the customer.
+_TEAM_ONLY = re.compile(
+    r"فريق|موظف|تصعيد|لوحة التحكم|escalat|internal|console|\bteam\b", re.IGNORECASE
+)
+
+
+def _article_answer(evidence: Iterable[EvidenceItem]) -> str:
+    """One customer-facing sentence from the best passage, or an empty string.
+
+    Used only when the model answered with a question, the article covers the message, and the
+    diagnosis produced no customer steps to send. It is the article's own sentence, so nothing is
+    invented: no date, no time, no cause that the article does not state.
+    """
+    for item in list(evidence)[:2]:
+        for sentence in re.split(r"(?<=[.!؟?])\s+", " ".join(item.snippet.split())):
+            line = sentence.strip()
+            if len(line) >= 30 and not _TEAM_ONLY.search(line):
+                return line[:240]
+    return ""
+
+
 def _ground_response(reply: str, steps: Iterable[str]) -> str:
     """Every step given here must appear in the reply; append any the model left out.
 
@@ -662,14 +683,16 @@ class ResolutionAgent:
         # same shape applies to a one-line complaint in any category. Skipped when the records plan
         # a refund (evidence, not a guess), when policy escalates the ticket (a person is taking it,
         # so a question would only delay that), and when the customer asked us something.
+        # The newest customer message decides the language and the detail, not the subject: an
+        # Arabic subject with an English message gets an English question (0046's rule).
+        newest = newest_customer_text or body
         if refund is None and not policy_escalation and not handed_over:
-            # The newest customer message decides the language and the detail, not the subject:
-            # an Arabic subject with an English message gets an English question (0046's rule).
             enough, question = await read_detail(
                 subject=subject,
-                text=newest_customer_text or body,
+                text=newest,
                 category=classification.category,
                 first_name=_first_name(context),
+                evidence=evidence,
             )
             if not enough and question:
                 return AgentResult(
@@ -685,7 +708,7 @@ class ResolutionAgent:
                     duration_ms=elapsed_ms(started),
                 )
 
-        def offline() -> ReplyDraft:
+        def offline(article_answer: str = "") -> ReplyDraft:
             lines = [
                 f"Hi {_first_name(context)},",
                 "",
@@ -702,6 +725,8 @@ class ResolutionAgent:
                 lines.append(
                     "Because of what you describe, we have passed this to a specialist team who will contact you."
                 )
+            if article_answer:
+                lines.append(article_answer)
             steps = steps_in_language(customer_safe_steps(diagnosis.customer_steps), "\n".join(lines))[
                 :MAX_REPLY_STEPS
             ]
@@ -774,7 +799,20 @@ class ResolutionAgent:
                 f"Refund already planned for {refund.args['amount']:.2f} for unused seats. "
                 "A person approves it before the money moves."
             )
-        facts = "\n".join(part for part in (who, steps, known, money_fact, language_rule) if part)
+        # 0052: the passages the customer's message is about. Without them the reply had the steps
+        # and nothing else, so a question the article answers ("how long does porting take?") had
+        # no answer available and the model asked the customer instead of telling them.
+        passages = excerpt_facts([item.model_dump() for item in evidence])
+        knowledge = (
+            "Knowledge-base passages that answer what the customer wrote (answer from these, never "
+            "name them, never invent a date, a time, an amount or a cause they do not state):\n"
+            + "\n".join(passages)
+            if passages
+            else ""
+        )
+        facts = "\n".join(
+            part for part in (who, steps, knowledge, known, money_fact, language_rule) if part
+        )
         result = await call_structured(
             ReplyDraft,
             system=build_system(REPLY_PROMPT),
@@ -783,6 +821,21 @@ class ResolutionAgent:
             agent="resolution",
         )
         draft = result.output
+        if evidence and asks_only(draft.customer_reply) and article_covers(newest, evidence):
+            # 0052: the customer wrote about something an article covers, and the model asked a
+            # question back instead of answering. The article is the answer, so it is used:
+            # offline() builds the reply from that article's customer steps, and invents nothing
+            # (no date, no time, no cause). A reply that answers as well as asks is left alone.
+            steps_for_customer = customer_safe_steps(diagnosis.customer_steps)
+            grounded = offline("" if steps_for_customer else _article_answer(evidence))
+            draft = grounded.model_copy(
+                update={
+                    "internal_notes": (
+                        f"{grounded.internal_notes} Answered from the retrieved article "
+                        f"({evidence[0].title}): the message names it, so no question was sent."
+                    ).strip()
+                }
+            )
         if not reply_arabic and has_arabic(draft.customer_reply):
             # An English ticket answered in Arabic is not sent: the deterministic reply is in the
             # right language, and a customer reading a language they did not write in is worse

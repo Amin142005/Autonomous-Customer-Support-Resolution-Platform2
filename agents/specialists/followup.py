@@ -40,7 +40,7 @@ from pydantic import BaseModel, Field
 
 from agents import rules
 from agents.prompts import build_system, build_user
-from agents.specialists.base import run_tool
+from agents.specialists.base import MAX_EXCERPTS, excerpt_facts, run_tool
 from agents.specialists.resolution import shorten_reply
 from agents.specialists.small_talk import (
     mentions_a_fault,
@@ -129,8 +129,6 @@ FOLLOWUP_PROMPT = (
 
 #: How many knowledge-base passages a question gets, and how much of each. Enough to answer from,
 #: short enough that the call stays small.
-MAX_EXCERPTS = 3
-MAX_EXCERPT_CHARS = 400
 
 
 class FollowUpAnswer(BaseModel):
@@ -301,23 +299,6 @@ def canned_reply(
     if kind in CANNED_KINDS:
         return small_talk_reply(text, first_name)
     return None
-
-
-def excerpt_facts(items: list[dict]) -> list[str]:
-    """One line per passage: the article title and the start of the snippet, nothing else.
-
-    The reply must never name the article, so the title is only there to tell the model which
-    subject the passage is about; the snippet is what it can actually answer from.
-    """
-    lines: list[str] = []
-    for item in items[:MAX_EXCERPTS]:
-        snippet = " ".join((item.get("snippet") or "").split())
-        if not snippet:
-            continue
-        title = " ".join((item.get("title") or "").split())
-        text = snippet[:MAX_EXCERPT_CHARS]
-        lines.append(f"- {title}: {text}" if title else f"- {text}")
-    return lines
 
 
 class QuestionAgent:

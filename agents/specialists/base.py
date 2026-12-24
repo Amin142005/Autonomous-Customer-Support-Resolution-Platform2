@@ -1,4 +1,5 @@
-"""Shared pieces for the six specialists: result envelope and the one way to run a tool."""
+"""Shared pieces for the six specialists: result envelope, the one way to run a tool, and the one
+way a knowledge-base passage is written into a prompt."""
 
 from __future__ import annotations
 
@@ -47,3 +48,28 @@ async def run_tool(
 
 def elapsed_ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
+
+
+#: How many passages and how much of each go into a prompt. Enough to answer the question the
+#: customer asked, short enough that the ticket is still the biggest thing in the prompt.
+MAX_EXCERPTS = 3
+MAX_EXCERPT_CHARS = 400
+
+
+def excerpt_facts(items: list[dict]) -> list[str]:
+    """One line per passage: the article title and the start of the snippet, nothing else.
+
+    The reply must never name the article, so the title is only there to tell the model which
+    subject the passage is about; the snippet is what it can actually answer from. Both the
+    follow-up path (0043) and the reply path (0052) read their passages through this function, so
+    a passage is trimmed the same way wherever it is used.
+    """
+    lines: list[str] = []
+    for item in items[:MAX_EXCERPTS]:
+        snippet = " ".join((item.get("snippet") or "").split())
+        if not snippet:
+            continue
+        title = " ".join((item.get("title") or "").split())
+        text = snippet[:MAX_EXCERPT_CHARS]
+        lines.append(f"- {title}: {text}" if title else f"- {text}")
+    return lines

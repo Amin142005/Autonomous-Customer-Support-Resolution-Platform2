@@ -12,19 +12,28 @@ we need; the per-category rules are the floor, so a message with no detail at al
 even when the model waves it through. The question is the model's when it passes the checks below,
 and ours when it does not, always in the customer's language. Nothing here names a cause, gives a
 step, or promises a hand-over: those would be the guess we are trying to avoid.
+
+0052: asking is the last resort, not the first move. A message that names the thing the retrieved
+article is about ("نقل الرقم من شركة تانية", "لا أستطيع تسجيل الدخول إلى التطبيق", "أريد تركيب خط
+جديد") is answered from that article, because the article is the detail we were missing. The line is
+drawn on the customer's own words: two words that only name a topic ("عندي مشكلة في الفلوس",
+"النت وحش") still get the question, because they do not say which article fits, and a message whose
+words do match an article does not get one.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from app.core.llm import LLMError, call_structured
 from app.schemas.common import Category
+from app.schemas.workflow import EvidenceItem
 from pydantic import BaseModel
 
 from agents import rules
 from agents.prompts import build_system, build_user
-from rag.text import has_arabic
+from rag.text import has_arabic, tokenize
 
 DETAIL_PROMPT = (
     "Task: decide whether the customer's message says enough about what happened for the support "
@@ -36,7 +45,9 @@ DETAIL_PROMPT = (
     "would give you what you need, offering the two or three things it could be so a one-word "
     "answer is enough. Never name a cause, never give a step, never mention an article, never "
     "promise a person will call back, never suggest a payment method, and never ask for a password, "
-    "a card number or any credential. Do not repeat the customer's message back to them."
+    "a card number or any credential. Do not repeat the customer's message back to them. A message "
+    "that names what it is about - porting a number, installing a new line, signing in to the app, "
+    "reading a bill - is enough: the article covers it, so answer from it instead of asking."
 )
 
 #: The question we ask when the model's own wording cannot be used: (English, Arabic).
@@ -151,6 +162,65 @@ class DetailRead(BaseModel):
     question: str = ""
 
 
+#: A message must share at least this many content words with an article to count as covered by it.
+#: Two words that only name a topic ("مشكلة", "فلوس") can never reach this, which is the point: they
+#: do not say which article fits. Measured on the demo data: every vague probe shares one word at
+#: most, and the three cases that were questioned by mistake share two or three.
+MIN_SHARED_TOKENS = 2
+MIN_COVER_RATIO = 0.35
+
+
+def article_covers(text: str, evidence: Sequence[EvidenceItem]) -> bool:
+    """True when the customer's own words are about what a retrieved article is about.
+
+    Deterministic and lexical on purpose: the retrieval score is a rank fusion (about 1/60), not a
+    similarity, so a threshold on it would mean nothing, and it would move with the embedding
+    provider. Word overlap with the article's title and snippet says the article is on the subject
+    the customer wrote about, which is what makes answering it not a guess.
+    """
+    terms = set(tokenize(text))
+    if len(terms) < MIN_SHARED_TOKENS:
+        return False
+    for item in list(evidence)[:3]:
+        article = set(tokenize(f"{item.title} {item.snippet}"))
+        shared = terms & article
+        if len(shared) >= MIN_SHARED_TOKENS and len(shared) / len(terms) >= MIN_COVER_RATIO:
+            return True
+    return False
+
+
+#: The sign-off and everything under it ("Best regards," and the company line). DOTALL on purpose:
+#: the block runs to the end of the reply, and leaving the company line behind made a question look
+#: like it had a statement in it.
+_SIGNATURE = re.compile(
+    r"(?ism)^[ \t]*(?:(?:best|kind|warm)[ \t]+)?regards\b.*$|^[ \t]*sincerely\b.*$"
+    r"|^[ \t]*مع تحياتنا.*$|^[ \t]*تحياتي.*$|^[ \t]*فريق[ \t].*$"
+)
+_GREETING = re.compile(r"(?im)^\s*(?:hi|hello|hey|dear)\b.*$|^\s*(?:أهلاً|أهلا|مرحبا|عزيزي)\b.*$")
+_NUMBERED = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*•])\s+\S")
+_BOILERPLATE = re.compile(
+    r"thanks for getting in touch|we can see you contacted|شكرا لتواصلك|شكراً لتواصلك|بنشكرك على تواصلك",
+    re.IGNORECASE,
+)
+
+
+def asks_only(reply: str) -> bool:
+    """True when the reply is a question and nothing else: no step, no statement.
+
+    A reply that asks and also answers is left alone; a reply whose whole content is "هل تريد
+    معرفة الإجراءات، مدة الانتقال، أم التكلفة؟" is the question we are trying to stop sending.
+    """
+    body = _SIGNATURE.sub("", reply or "")
+    body = _GREETING.sub("", body)
+    if _NUMBERED.search(body):
+        return False
+    parts = [part.strip() for part in re.split(r"(?<=[.!?؟])\s+", " ".join(body.split())) if part.strip()]
+    substantive = [part for part in parts if not _BOILERPLATE.search(part)]
+    if not substantive:
+        return False
+    return all(part.rstrip().endswith(("?", "؟")) for part in substantive)
+
+
 def fixed_question(category: Category, *, arabic: bool = False) -> str:
     """Our own question for this category, in the customer's language."""
     english, arabic_text = QUESTIONS.get(category, QUESTIONS[Category.OTHER])
@@ -195,15 +265,24 @@ def usable_question(text: str) -> str:
 
 
 async def read_detail(
-    *, subject: str, text: str, category: Category, first_name: str | None = None
+    *,
+    subject: str,
+    text: str,
+    category: Category,
+    first_name: str | None = None,
+    evidence: Sequence[EvidenceItem] = (),
 ) -> tuple[bool, str]:
     """(enough_detail, question). The question is ready to send when enough_detail is false.
 
-    Skipped entirely for two kinds of ticket: a security case, which is escalated rather than
-    questioned, and a message that asks us something, which is answered rather than questioned.
+    Skipped entirely in three cases: a security case, which is escalated rather than questioned; a
+    message that asks us something, which is answered rather than questioned; and a message the
+    retrieved article covers, because then the article is the detail we were missing and the reply
+    answers from it (0052).
     """
     ruled_on = f"{subject}\n{text}"
     if category is Category.SECURITY or rules.asks_an_answerable_question(ruled_on):
+        return True, ""
+    if evidence and article_covers(ruled_on, evidence):
         return True, ""
     arabic = _arabic(subject, text)
     fallback = question_for(category, ruled_on, arabic=arabic)

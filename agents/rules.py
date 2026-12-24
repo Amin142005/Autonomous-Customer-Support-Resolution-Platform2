@@ -112,6 +112,9 @@ _SYMPTOMS: dict[Category, str] = {
     Category.LOGIN_ISSUE: (
         r"مرفوض|مقفول|قفل|نسيت|مش واصل|مش بيوصل|مابلغنيش|غلط|مش قادر|مش عارف|بيفشل|مش شغال"
         r"|منتهي|انتهت|خطا"
+        # 0052: the same failures in Modern Standard Arabic. "لا أستطيع الدخول" is a symptom
+        # exactly like "مش قادر أدخل", and it used to fall through to the question.
+        r"|لا استطيع|لم استطع|لا يمكنني|لم يمكنني|تعذر|غير قادر|رفض الدخول"
         r"|\b(?:locked|rejected|forgot|expired|invalid|doesn'?t work|not working"
         r"|can'?t (?:log|sign)|unable to (?:log|sign)|never (?:arrives|comes)"
         r"|not (?:receiving|arriving|coming))"
@@ -143,6 +146,8 @@ _SYMPTOMS: dict[Category, str] = {
     ),
     Category.OTHER: (
         r"فاصل|بطيء|بطيئ|واقف|مش شغال|مش بيشتغل|بيفصل|سرعه|تقطيع|عطل|مقطوع|بيقطع|بينزل"
+        # 0052: MSA forms of the same faults, so a message in فصحى is not read as vague.
+        r"|انقطع|انقطاع|توقف|متوقف|لا يعمل|متعطل|لا يوجد"
         r"|مابيوصلش|بيهنج|بيوقف|بتوقف|هنج|اتاخر|متاخر|محدش جا|محدش جه|محدش رد|تشويش"
         r"|صعب اسمع"
         r"|\b(?:slow|offline|outage|broken|fails?|failing|stopped|not working|disconnects?"
