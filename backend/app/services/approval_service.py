@@ -16,6 +16,7 @@ from app.repositories import ApprovalRepository, TicketRepository, WorkflowRunRe
 from app.schemas.approvals import ApprovalOut, DecisionResult
 from app.schemas.common import ApprovalStatus, EventType, RunStatus, TicketStatus
 from app.services import workflow_service, workflow_view
+from app.services.billing_service import plan_change_line, preview_plan_change
 
 
 class ApprovalNotFoundError(LookupError):
@@ -26,9 +27,33 @@ class ApprovalConflictError(RuntimeError):
     """The request was already decided, or its run is not paused (HTTP 409)."""
 
 
+async def _plan_change_line(session: AsyncSession, actions: list[dict]) -> str | None:
+    """The three numbers of a plan change, for the person deciding (0055).
+
+    Computed from the subscription and the catalogue at the moment the approval is read, so the
+    panel cannot show a price the data does not agree with.
+    """
+    for action in actions:
+        if action.get("tool") != "change_plan":
+            continue
+        arguments = action.get("arguments") or {}
+        try:
+            preview = await preview_plan_change(
+                session, str(arguments.get("customer_id") or ""), str(arguments.get("plan") or "")
+            )
+        except (LookupError, ValueError):
+            return None
+        return plan_change_line(preview)
+    return None
+
+
 async def _out(session: AsyncSession, approval: ApprovalRequest) -> ApprovalOut:
     ticket = await TicketRepository(session).get(approval.ticket_id)
     payload = approval.payload or {}
+    reason = payload.get("reason", approval.summary)
+    plan_line = await _plan_change_line(session, payload.get("actions", []))
+    if plan_line:
+        reason = f"{reason} | {plan_line}" if reason else plan_line
     return ApprovalOut(
         id=approval.id,
         ticket_id=approval.ticket_id,
@@ -37,7 +62,7 @@ async def _out(session: AsyncSession, approval: ApprovalRequest) -> ApprovalOut:
         action=payload.get("action"),
         actions=payload.get("actions", []),
         risk_level=payload.get("risk_level", "high"),
-        reason=payload.get("reason", approval.summary),
+        reason=reason,
         status=approval.status,
         decided_by=approval.decided_by,
         decision_note=approval.decision_note,

@@ -114,8 +114,9 @@ def test_refund_small_amount_still_gated_by_default_threshold(monkeypatch):
 
 def test_registry_lists_every_tool_with_its_approval_bit(registry):
     specs = {s["name"]: s for s in registry.specs()}
-    assert len(specs) == 10
+    assert len(specs) == 11
     assert specs["create_refund_request"]["requires_approval"] is True
+    assert specs["change_plan"]["requires_approval"] is True
     assert specs["get_customer"]["requires_approval"] is False
     assert all(s["description"] for s in specs.values())
 

@@ -14,6 +14,7 @@ from app.repositories import (
     WorkspaceRepository,
 )
 from app.schemas.common import Category, Severity, TicketStatus
+from app.services.billing_service import plan_change_line, preview_plan_change
 from app.tools.base import tool_session
 from integrations.factory import get_billing, get_notifications, get_workspace_admin
 
@@ -110,4 +111,30 @@ async def reset_demo_setting(
         return change
 
 
-WRITE_TOOLS = [update_ticket, create_escalation, create_refund_request, reset_demo_setting]
+@tool
+async def change_plan(customer_id: str, plan: str) -> dict[str, Any]:
+    """Move a customer to another plan: updates their subscription and its price. Approval required.
+
+    ``plan`` may be a tier (pro) or a tariff from the catalogue (plan-mobile-plus). The price always
+    comes from the catalogue, never from the caller.
+    """
+    async with tool_session() as session:
+        preview = await preview_plan_change(session, customer_id, plan)
+        if preview["unchanged"]:
+            raise ValueError(f"{preview['account']} is already on {plan}")
+        subscription = await SubscriptionRepository(session).get(preview["subscription_id"])
+        if subscription is None:
+            raise LookupError(f"subscription not found: {preview['subscription_id']}")
+        subscription.plan = preview["to_plan"]
+        subscription.seat_price = preview["to_price"]
+        await session.flush()
+        return {**preview, "summary": plan_change_line(preview)}
+
+
+WRITE_TOOLS = [
+    update_ticket,
+    create_escalation,
+    create_refund_request,
+    reset_demo_setting,
+    change_plan,
+]

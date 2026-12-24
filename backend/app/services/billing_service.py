@@ -16,9 +16,11 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import Charge, Customer
+from app.repositories import ProductRepository
 from app.repositories.billing import ChargeRepository
-from app.repositories.people import SubscriptionRepository
+from app.repositories.people import CustomerRepository, SubscriptionRepository
 from app.schemas.common import ChargeStatus
+from app.services.plan_catalogue import resolve_plan
 
 #: Mailboxes that belong to a company rather than a person; their ids come from the domain.
 GENERIC_MAILBOXES = frozenset({"info", "support", "admin", "sales", "contact", "hello", "billing"})
@@ -146,4 +148,58 @@ async def open_account(
             period=period,
             charged_at=day,
         )
+    )
+
+
+async def preview_plan_change(session: AsyncSession, customer_id: str, plan: str) -> dict[str, Any]:
+    """What moving this customer to ``plan`` would cost, worked out from the data, not from a model.
+
+    The three numbers a person needs before approving (where they are, where they are going, and the
+    difference) are computed here so the tool result and the approval summary cannot disagree.
+    """
+    customer = await CustomerRepository(session).get(customer_id)
+    if customer is None:
+        customer = await CustomerRepository(session).get_by_email(customer_id)
+    if customer is None:
+        raise LookupError(f"customer not found: {customer_id}")
+    subscription = await SubscriptionRepository(session).get_for_customer(customer.id)
+    if subscription is None:
+        raise LookupError(f"no subscription for customer: {customer_id}")
+    products = await ProductRepository(session).list_all(limit=200)
+    tier, product = resolve_plan(plan, products)
+
+    seats = max(1, int(subscription.seats_purchased))
+    from_price = round(float(subscription.seat_price), 2)
+    to_price = round(float(product.monthly_price), 2)
+    from_monthly = round(from_price * seats, 2)
+    to_monthly = round(to_price * seats, 2)
+    return {
+        "customer_id": customer.id,
+        "account": customer.email,
+        "subscription_id": subscription.id,
+        "seats": seats,
+        "currency": subscription.currency,
+        "from_plan": subscription.plan,
+        "from_price": from_price,
+        "from_monthly": from_monthly,
+        "to_plan": tier.value,
+        "to_price": to_price,
+        "to_monthly": to_monthly,
+        "to_product": product.sku,
+        "to_product_name": product.name,
+        "difference": round(to_monthly - from_monthly, 2),
+        "unchanged": tier.value == subscription.plan and to_price == from_price,
+    }
+
+
+def plan_change_line(preview: dict[str, Any]) -> str:
+    """One sentence with the three numbers, for the person approving it."""
+    currency = preview["currency"]
+    sign = "+" if preview["difference"] >= 0 else "-"
+    return (
+        f"Plan change for {preview['account']}: {preview['from_plan']} "
+        f"({preview['from_monthly']:.2f} {currency}/month) -> {preview['to_plan']} "
+        f"({preview['to_monthly']:.2f} {currency}/month), difference "
+        f"{sign}{abs(preview['difference']):.2f} {currency}/month "
+        f"for {preview['seats']} seat(s), tariff {preview['to_product']}"
     )

@@ -19,7 +19,7 @@ NO_APPROVAL_TOOLS = frozenset(
     }
 )
 # Tools that touch money or an account. Always gated.
-ALWAYS_APPROVAL_TOOLS = frozenset({"reset_demo_setting"})
+ALWAYS_APPROVAL_TOOLS = frozenset({"reset_demo_setting", "change_plan"})
 
 
 class ToolPolicy:
