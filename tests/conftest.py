@@ -19,6 +19,11 @@ _OFFLINE_ENV = {
     "SUPABASE_JWT_SECRET": "",
     "LLM_API_KEY": "",
     "RATE_LIMIT_PER_MINUTE": "100000",  # rate-limit tests build their own limiter
+    # The suite asserts against the repo's own demo data (ticket CD-1002, customer kestrel).
+    # Pin it here so a developer's .env (for example SAMPLE_DATA_DIR=sample_data_niletel for the
+    # NileTel demo) can never decide what the tests see.
+    "SAMPLE_DATA_DIR": "sample_data",
+    "EMAIL_BACKEND": "mock",
 }
 os.environ.update(_OFFLINE_ENV)
 
