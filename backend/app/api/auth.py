@@ -1,4 +1,4 @@
-"""``/auth`` routes. Demo login exists only while ``DEMO_MODE=true``."""
+"""``/auth`` routes. Demo login needs ``DEMO_MODE=true`` and a non-production environment."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.security import AuthUser, SecretNotConfiguredError, get_current_user
+from app.core.startup_checks import is_production
 from app.repositories.people import CustomerRepository, ProfileRepository
 from app.schemas.auth import DemoLoginRequest, LoginRequest, RegisterRequest, TokenResponse, User
 from app.schemas.common import Role
@@ -19,7 +20,8 @@ async def demo_login(
     body: DemoLoginRequest | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
-    if not get_settings().demo_mode:
+    if not get_settings().demo_mode or is_production(get_settings()):
+        # Two conditions, both required: the demo path is a laptop convenience, never a server one.
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
     body = body or DemoLoginRequest()
     try:

@@ -6,9 +6,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 
-def _app(limit: int, redis, clock=lambda: 1_000_000.0) -> FastAPI:
+def _app(limit: int, redis, clock=lambda: 1_000_000.0, fallback=None) -> FastAPI:
     app = FastAPI()
-    app.add_middleware(RateLimitMiddleware, limit=limit, redis_factory=lambda: redis, clock=clock)
+    options = {"limit": limit, "redis_factory": lambda: redis, "clock": clock}
+    if fallback is not None:
+        options["fallback"] = fallback
+    app.add_middleware(RateLimitMiddleware, **options)
 
     @app.get("/ping")
     def ping():
@@ -59,11 +62,36 @@ def test_clients_are_counted_separately_and_health_is_exempt():
         assert all(client.get("/health/live").status_code == 200 for _ in range(5))
 
 
-def test_redis_outage_fails_open():
+def test_redis_outage_keeps_counting_in_process():
+    """0053: a cache outage must not turn a login into an unlimited guessing loop."""
+
     class Broken:
         async def incr(self, *_a):
             raise ConnectionError("down")
 
     with TestClient(_app(1, Broken())) as client:
         assert client.get("/ping").status_code == 200
+        assert client.get("/ping").status_code == 429
+        assert client.get("/ping").status_code == 429
+
+
+def test_auth_path_is_refused_when_no_counter_can_answer():
+    """No Redis and no working fallback: the sign-in route fails closed, the rest still serves."""
+
+    class Broken:
+        async def incr(self, *_a):
+            raise ConnectionError("down")
+
+    class DeadFallback:
+        async def hit(self, *_a):
+            raise RuntimeError("no counter")
+
+    app = _app(5, Broken(), fallback=DeadFallback())
+
+    @app.post("/api/v1/auth/login")
+    def login():
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/login").status_code == 503
         assert client.get("/ping").status_code == 200

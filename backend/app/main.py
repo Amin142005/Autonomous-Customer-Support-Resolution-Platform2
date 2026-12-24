@@ -30,6 +30,7 @@ from app.core.config import get_settings
 from app.core.database import create_tables, dispose_engine
 from app.core.logging import setup_logging
 from app.core.redis import close_redis
+from app.core.startup_checks import InsecureConfigurationError, prepare_startup
 from app.middleware.audit import AuditMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
@@ -56,9 +57,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    """Build the API. ``setup_logging`` replaces any previous root handlers."""
+    """Build the API. ``setup_logging`` replaces any previous root handlers.
+
+    ``prepare_startup`` runs first: it refuses a production start that would keep the demo login or
+    a placeholder signing secret, and gives a development run a generated secret when it has none.
+    """
     setup_logging()
     settings = get_settings()
+    prepare_startup(settings)
     app = FastAPI(title="CloudDesk Support", version=distribution_version(), lifespan=lifespan)
     # add_middleware wraps: the LAST one added is outermost.
     # Request path: CORS -> RequestId -> RateLimit -> Audit -> router.
@@ -90,4 +96,8 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+try:
+    app = create_app()
+except InsecureConfigurationError as exc:
+    # One readable line for the operator, and no traceback: the process must not start.
+    raise SystemExit(f"CloudDesk refused to start: {exc}") from None
