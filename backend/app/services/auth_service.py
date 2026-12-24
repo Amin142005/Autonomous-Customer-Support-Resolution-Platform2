@@ -89,8 +89,9 @@ async def register_customer(
     )
     session.add(customer)
     await session.flush()
-    # 0054: the account is billed for this month as it is created, so a billing question from it
-    # reads a real invoice instead of an empty ledger.
+    # 0056: a new account starts on the entry plan, so it has a plan before it has a question and
+    # change_plan has a row to move. 0054 then bills that plan for this month.
+    await billing_service.open_subscription(session, customer)
     await billing_service.open_account(session, customer)
     await session.commit()
     return _customer_token(customer)

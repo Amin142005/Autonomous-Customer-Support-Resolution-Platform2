@@ -209,8 +209,8 @@ async def test_a_new_account_gets_this_month_invoice(seeded_db):
     charge = charges[0]
     assert charge.period == billing_service.period_of(date.today())
     assert charge.charged_at == date.today()
-    # The entry tariff is the cheapest paid price already in the catalogue, never invented here.
-    assert (charge.amount, charge.currency) == (27.0, "USD")
+    # 0056: the amount is the plan the account was put on, read back from its subscription.
+    assert (charge.amount, charge.currency) == (0.0, "USD")  # sample_data's entry plan is free
     assert charge.charge_id.startswith("ch_np_")
 
 

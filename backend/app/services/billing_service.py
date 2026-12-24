@@ -10,17 +10,17 @@ from __future__ import annotations
 
 import re
 from calendar import monthrange
-from datetime import date
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import Charge, Customer
+from app.models.entities import Charge, Customer, Subscription
 from app.repositories import ProductRepository
 from app.repositories.billing import ChargeRepository
 from app.repositories.people import CustomerRepository, SubscriptionRepository
 from app.schemas.common import ChargeStatus
-from app.services.plan_catalogue import resolve_plan
+from app.services.plan_catalogue import entry_plan, resolve_plan
 
 #: Mailboxes that belong to a company rather than a person; their ids come from the domain.
 GENERIC_MAILBOXES = frozenset({"info", "support", "admin", "sales", "contact", "hello", "billing"})
@@ -109,6 +109,42 @@ def charge_record(
     if row_id is not None:
         record["id"] = row_id
     return record
+
+
+async def open_subscription(
+    session: AsyncSession, customer: Customer, *, today: date | None = None
+) -> Subscription | None:
+    """Put a newly registered account on the entry plan of the catalogue.
+
+    Without this a portal account has an invoice and no plan, so nothing can move it: the money
+    side knows the account, the plan side has no row. Nothing here invents a price or a currency -
+    the entry plan is the cheapest tariff the catalogue sells, and the currency is the one the
+    deployment's own subscriptions already use. Calling it twice returns the same row.
+    """
+    subscriptions = SubscriptionRepository(session)
+    existing = await subscriptions.get_for_customer(customer.id)
+    if existing is not None:
+        return existing
+    entry = entry_plan(await ProductRepository(session).list_all(limit=200))
+    if entry is None:
+        return None
+    tier, product = entry
+    day = today or date.today()
+    renews_at = datetime.combine(billing_date(day, -1, day.day), time(0, 0), tzinfo=UTC)
+    return await subscriptions.add(
+        customer_id=customer.id,
+        plan=tier.value,
+        status="active",
+        billing_cycle="monthly",
+        seats_purchased=1,
+        seats_used=0,
+        seat_price=round(float(product.monthly_price), 2),
+        currency=await subscriptions.currency_in_use(),
+        storage_limit_gb=15,
+        storage_used_gb=0.0,
+        api_rate_limit_per_minute=60,
+        renews_at=renews_at,
+    )
 
 
 async def open_account(

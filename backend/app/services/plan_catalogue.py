@@ -50,6 +50,25 @@ def tier_of_sku(sku: str) -> Plan | None:
     return None
 
 
+def entry_plan(products: Iterable[Product]) -> tuple[Plan, Product] | None:
+    """The tariff a brand-new account starts on: the cheapest plan the catalogue sells.
+
+    ``None`` when the catalogue has no plan tariffs at all, which is a data problem, not a reason
+    to invent a plan.
+    """
+    plans = [
+        (tier, product)
+        for product in products
+        if product.kind == "plan"
+        for tier in (tier_of_sku(product.sku),)
+        if tier is not None
+    ]
+    if not plans:
+        return None
+    tier, product = min(plans, key=lambda item: (float(item[1].monthly_price), item[1].sku))
+    return tier, product
+
+
 def _accepted(catalogue: dict[str, Product]) -> str:
     tiers = ", ".join(plan.value for plan in Plan)
     skus = ", ".join(sorted(catalogue)) or "no tariffs in the catalogue"

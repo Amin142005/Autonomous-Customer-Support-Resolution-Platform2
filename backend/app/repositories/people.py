@@ -80,6 +80,16 @@ class SubscriptionRepository(BaseRepository[Subscription]):
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def currency_in_use(self) -> str:
+        """The currency this deployment bills in: the one its own subscriptions use most."""
+        stmt = (
+            select(Subscription.currency, func.count())
+            .group_by(Subscription.currency)
+            .order_by(func.count().desc(), Subscription.currency)
+        )
+        row = (await self.session.execute(stmt)).first()
+        return str(row[0]) if row else "USD"
+
     async def entry_tariff(self) -> tuple[float, str] | None:
         """The cheapest paid monthly price in the catalogue, with its currency.
 
