@@ -10,6 +10,7 @@ from app.models.entities import Customer, Profile
 from app.repositories.people import CustomerRepository, ProfileRepository
 from app.schemas.auth import TokenResponse, User
 from app.schemas.common import Role
+from app.services import billing_service
 
 DEFAULT_DEMO_ROLE = Role.AGENT
 
@@ -87,6 +88,10 @@ async def register_customer(
         password_hash=hash_password(password),
     )
     session.add(customer)
+    await session.flush()
+    # 0054: the account is billed for this month as it is created, so a billing question from it
+    # reads a real invoice instead of an empty ledger.
+    await billing_service.open_account(session, customer)
     await session.commit()
     return _customer_token(customer)
 

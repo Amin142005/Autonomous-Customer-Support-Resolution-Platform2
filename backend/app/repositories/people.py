@@ -80,6 +80,28 @@ class SubscriptionRepository(BaseRepository[Subscription]):
         )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def entry_tariff(self) -> tuple[float, str] | None:
+        """The cheapest paid monthly price in the catalogue, with its currency.
+
+        An account that registers without picking a plan is billed at this rate, so a first
+        invoice is never an invented number: it is the smallest price the dataset itself charges.
+        """
+        monthly = Subscription.seats_purchased * Subscription.seat_price
+        stmt = (
+            select(Subscription)
+            .where(
+                Subscription.status == "active",
+                Subscription.seat_price > 0,
+                Subscription.seats_purchased > 0,
+            )
+            .order_by(monthly.asc(), Subscription.seat_price.asc())
+            .limit(1)
+        )
+        row = (await self.session.execute(stmt)).scalar_one_or_none()
+        if row is None:
+            return None
+        return round(float(row.seats_purchased) * float(row.seat_price), 2), row.currency
+
 
 class WorkspaceRepository(BaseRepository[Workspace]):
     model = Workspace

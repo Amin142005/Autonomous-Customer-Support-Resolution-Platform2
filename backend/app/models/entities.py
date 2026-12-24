@@ -5,7 +5,7 @@ fails when the two drift. Status and category columns are plain strings guarded 
 constraints built from ``app.schemas.common`` so the vocabulary has one home.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -13,6 +13,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -30,6 +31,7 @@ from app.schemas.common import (
     ApprovalStatus,
     Category,
     Channel,
+    ChargeStatus,
     EscalationStatus,
     EventType,
     IncidentStatus,
@@ -99,6 +101,33 @@ class Subscription(Base, IdMixin, TimestampMixin):
     storage_used_gb: Mapped[float] = mapped_column(Float, default=0)
     api_rate_limit_per_minute: Mapped[int] = mapped_column(Integer, default=60)
     renews_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Charge(Base, IdMixin, TimestampMixin):
+    """One line of the billing ledger: what a billing account was really charged.
+
+    Keyed by the billing account (the customer's email in this demo), not by ``customers.id``: a
+    provider bills accounts, and the ledger has to answer for an account before a support record
+    exists. Patch 0054 moved these rows out of ``sample_data*/charges.json``, which is now seed
+    input only.
+    """
+
+    __tablename__ = "charges"
+    __table_args__ = (
+        _in("status", ChargeStatus, "status"),
+        UniqueConstraint("charge_id", name="uq_charges_charge_id"),
+        Index("ix_charges_account_charged_at", "account", "charged_at"),
+    )
+
+    charge_id: Mapped[str] = mapped_column(String(64))
+    account: Mapped[str] = mapped_column(String(255))
+    amount: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    period: Mapped[str] = mapped_column(String(7))
+    charged_at: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default=ChargeStatus.SUCCEEDED.value)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    provider_ref: Mapped[str] = mapped_column(String(64), default="")
 
 
 class Workspace(Base, IdMixin, TimestampMixin):

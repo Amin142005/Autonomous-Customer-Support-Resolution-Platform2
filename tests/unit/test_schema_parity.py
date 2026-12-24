@@ -14,6 +14,7 @@ EXPECTED_TABLES = {
     "profiles", "customers", "subscriptions", "workspaces", "products", "tickets",
     "ticket_messages", "support_articles", "incidents", "workflow_runs", "workflow_events",
     "resolution_actions", "approval_requests", "escalations", "customer_memory", "audit_logs",
+    "charges",
 }  # fmt: skip
 
 
@@ -31,7 +32,7 @@ def _sql_tables() -> dict[str, dict[str, str]]:
     return tables
 
 
-def test_model_and_schema_have_the_same_sixteen_tables():
+def test_model_and_schema_have_the_same_seventeen_tables():
     assert entities.TABLE_NAMES  # registers the models
     assert set(Base.metadata.tables) == EXPECTED_TABLES
     assert set(_sql_tables()) == EXPECTED_TABLES
@@ -77,11 +78,24 @@ def test_rls_grants_nothing_to_anon():
 
 
 def test_migrations_cover_the_schema():
+    """Every table is created by a migration, and every policy a migration applies is in the file.
+
+    An applied migration is never edited, so the table list is the union of all of them: 0001
+    creates the original sixteen and 0003 adds ``charges`` (0054). The row-level security
+    statements the migrations run must also be in ``rls_policies.sql``, which stays the authority.
+    """
     migrations = ROOT / "database" / "migrations"
-    initial = (migrations / "0001_initial_schema.sql").read_text(encoding="utf-8")
-    assert set(re.findall(r"CREATE TABLE (\w+) \(", initial)) == EXPECTED_TABLES
-    rls = (migrations / "0002_row_level_security.sql").read_text(encoding="utf-8")
-    assert rls == (ROOT / "database" / "rls_policies.sql").read_text(encoding="utf-8")
+    created: set[str] = set()
+    applied: list[str] = []
+    for path in sorted(migrations.glob("0*.sql")):
+        text = path.read_text(encoding="utf-8")
+        created |= set(re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+) \(", text))
+        applied += re.findall(r"alter table \w+ enable row level security;", text)
+        applied += re.findall(r'create policy "\w+" on \w+', text)
+    assert created == EXPECTED_TABLES
+    rls = (ROOT / "database" / "rls_policies.sql").read_text(encoding="utf-8")
+    for statement in applied:
+        assert statement in rls, statement
 
 
 def test_category_check_matches_the_ten_categories():

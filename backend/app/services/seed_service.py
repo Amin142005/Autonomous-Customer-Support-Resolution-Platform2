@@ -8,13 +8,16 @@ Ids are deterministic ``uuid5`` values so a re-run can never create duplicates.
 import json
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import session_scope
 from app.repositories import (
+    ChargeRepository,
     CustomerRepository,
     IncidentRepository,
     ProductRepository,
@@ -27,6 +30,14 @@ from app.repositories import (
 )
 from app.repositories.base import BaseRepository
 from app.schemas.common import Category, Channel, Role, SenderType, TicketStatus
+from app.services.billing_service import (
+    SEED_MONTHS,
+    billing_date,
+    charge_id_for,
+    charge_record,
+    monthly_amount,
+    period_of,
+)
 
 SEED_NAMESPACE = uuid.UUID("6f1c2f0e-5a3b-4d7e-9c21-0c10d0de5eed")
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -48,6 +59,7 @@ SEED_TABLES: dict[str, type[BaseRepository[Any]]] = {
     "incidents": IncidentRepository,
     "tickets": TicketRepository,
     "ticket_messages": TicketMessageRepository,
+    "charges": ChargeRepository,
 }
 
 Records = dict[str, list[dict[str, Any]]]
@@ -116,6 +128,96 @@ def load_article_files(data_dir: Path) -> list[dict[str, Any]]:
     return articles
 
 
+def dataset_today(root: Path) -> date | None:
+    """The newest thing that happened in the demo data: what "now" means to the sample world.
+
+    Taken from the tickets, not from the clock: the seed has to produce the same rows every run,
+    or ``database/seed.sql`` would differ from one day to the next.
+    """
+    path = root / "tickets.json"
+    if not path.is_file():
+        return None
+    stamps = [_dt(ticket.get("created_at")) for ticket in _read_json(root, "tickets.json")]
+    known = [stamp.date() for stamp in stamps if stamp is not None]
+    return max(known) if known else None
+
+
+def build_charge_records(data_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Every customer's charges: the rows the billing file carries, plus the bills their plan implies.
+
+    The file is seed input only since patch 0054. It holds the deliberate duplicate pair the refund
+    demo runs on, and a month it already covers is not generated again, so a customer can never end
+    up with three charges for one bill by accident.
+
+    The generated months are the three most recent bills that were due by the demo's own "today",
+    on the day of the month the account renews. Nothing is billed into the future, and a customer
+    whose plan costs nothing still gets its invoice, at 0.00: an empty history is worse than a
+    zero one, because the agent then says it cannot see anything at all.
+    """
+    root = data_dir or resolve_data_dir()
+    customers = {c["key"]: c for c in _read_json(root, "customers.json")}
+    records: list[dict[str, Any]] = []
+    taken: set[str] = set()
+    covered: set[tuple[str, str]] = set()
+
+    path = root / "charges.json"
+    if path.is_file():
+        for row in json.loads(path.read_text(encoding="utf-8")):
+            record = charge_record(
+                row_id=stable_id("charge", row["charge_id"]),
+                charge_id=row["charge_id"],
+                account=row["account"],
+                amount=round(float(row["amount"]), 2),
+                currency=row["currency"],
+                period=row["period"],
+                charged_at=date.fromisoformat(str(row["charged_at"])[:10]),
+                status=row["status"],
+                description=row.get("description", ""),
+                provider_ref=row.get("provider_ref", ""),
+            )
+            records.append(record)
+            taken.add(record["charge_id"])
+            covered.add((record["account"], record["period"]))
+
+    today = dataset_today(root)
+    if today is None:
+        return records
+    for subscription in _read_json(root, "subscriptions.json"):
+        customer = customers.get(subscription["customer"])
+        if customer is None:
+            continue
+        renews_at = _dt(subscription.get("renews_at"))
+        billing_day = renews_at.day if renews_at else today.day
+        billed = 0
+        for months in range(SEED_MONTHS + 1):
+            if billed == SEED_MONTHS:
+                break
+            charged_at = billing_date(today, months, billing_day)
+            if charged_at > today:  # not due yet
+                continue
+            period = period_of(charged_at)
+            if (customer["email"], period) in covered:
+                continue
+            charge_id = charge_id_for(customer["email"], period, taken)
+            taken.add(charge_id)
+            covered.add((customer["email"], period))
+            billed += 1
+            records.append(
+                charge_record(
+                    row_id=stable_id("charge", charge_id),
+                    charge_id=charge_id,
+                    account=customer["email"],
+                    amount=monthly_amount(
+                        subscription["seats_purchased"], subscription["seat_price"]
+                    ),
+                    currency=subscription["currency"],
+                    period=period,
+                    charged_at=charged_at,
+                )
+            )
+    return records
+
+
 def build_seed_records(data_dir: Path | None = None) -> Records:
     """Turn the sample files into table records, keyed by table name in insert order."""
     root = data_dir or resolve_data_dir()
@@ -167,6 +269,9 @@ def build_seed_records(data_dir: Path | None = None) -> Records:
 
     records["support_articles"] = load_article_files(root)
 
+    # Billing is data too: the file's rows plus the monthly bills each subscription implies.
+    records["charges"] = build_charge_records(root)
+
     for i in _read_json(root, "incidents.json"):
         record = {k: v for k, v in i.items() if k != "key"}
         record["id"] = stable_id("incident", i["key"])
@@ -212,15 +317,31 @@ class BootstrapResult:
     counts: dict[str, int] = field(default_factory=dict)
 
 
+async def _top_up_charges(session: AsyncSession, data_dir: Path | None) -> dict[str, int]:
+    """Fill the billing ledger of a database that was seeded before the table existed (0054).
+
+    The rest of a populated database is left alone; only an empty ledger is filled, so restarting
+    the API on the machine that already has tickets gains the invoices without touching them.
+    """
+    charges = ChargeRepository(session)
+    if await charges.count():
+        return {}
+    root = resolve_data_dir(data_dir)
+    if not (root / "customers.json").is_file():
+        return {}
+    return {"charges": await charges.add_many(build_charge_records(root))}
+
+
 async def bootstrap_demo_data(data_dir: Path | None = None) -> BootstrapResult:
     """Load the sample data when the database has no customers and no tickets.
 
     One transaction, so a failure leaves the database empty and the next start retries.
-    A non-empty database is left alone, which is what makes a second startup a no-op.
+    A non-empty database is left alone, which is what makes a second startup a no-op - except for
+    a missing billing ledger, which is filled once (patch 0054).
     """
     async with session_scope() as session:
         if await CustomerRepository(session).count() or await TicketRepository(session).count():
-            return BootstrapResult(loaded=False)
+            return BootstrapResult(loaded=False, counts=await _top_up_charges(session, data_dir))
         records = build_seed_records(data_dir)
         counts: dict[str, int] = {}
         for table, repo_class in SEED_TABLES.items():

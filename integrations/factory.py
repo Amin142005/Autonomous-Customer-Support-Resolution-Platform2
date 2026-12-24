@@ -1,14 +1,16 @@
-"""One place that decides which adapter is used. Billing, notifications and workspace admin
-return mocks (CLAUDE.md non-goal); email follows ``EMAIL_BACKEND``: mock (default), the local
-file capture, or real SMTP."""
+"""One place that decides which adapter is used.
+
+Billing reads the ``charges`` table and keeps a mock settlement (CLAUDE.md non-goal: no payment
+gateway); notifications and workspace admin return mocks; email follows ``EMAIL_BACKEND``: mock
+(default), the local file capture, or real SMTP."""
 
 from functools import lru_cache
 
 from app.core.config import get_settings
 
+from integrations.billing import DatabaseBillingService
 from integrations.email_backends import FileEmailService, SmtpEmailService
 from integrations.mock.services import (
-    MockBillingService,
     MockEmailService,
     MockNotificationService,
     MockWorkspaceAdminService,
@@ -23,7 +25,7 @@ from integrations.protocols import (
 
 @lru_cache(maxsize=1)
 def get_billing() -> BillingService:
-    return MockBillingService()
+    return DatabaseBillingService()
 
 
 @lru_cache(maxsize=1)

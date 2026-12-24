@@ -95,6 +95,8 @@ Tools:
 | `update_ticket` | tickets | no |
 | `reset_demo_setting` | workspace admin | yes |
 | `create_refund_request` | billing | yes |
+
+Charges are **real rows** in the `charges` table since 0054 (seeded from `sample_data*/charges.json`, plus one invoice per account at registration). Only the refund settlement is a mock: `refund_id` is shaped like a provider id and no money moves.
 | `create_escalation` | escalations | no |
 
 Unknown tools require approval. Timeout is `TOOL_TIMEOUT_SECONDS`.
@@ -156,7 +158,7 @@ Update each row in place. Do not mark a row done from intention.
 
 - A Project 1 `README.md` was referenced by the course and was not supplied. Command names in `CLAUDE.md` §14 still need to be checked against it when it appears.
 - Course paths `../docs/`, `../deployment-agent/`, and `../shared-infrastructure/` sit outside this repo. They are not copied in yet.
-- ~~Table counts disagree across the course notes~~ Closed 2026-11-21: `database/schema.sql` defines 16 tables and RLS is enabled on all 16 (`profiles` included). `tests/unit/test_schema_parity.py` keeps models and DDL in agreement.
+- ~~Table counts disagree across the course notes~~ Closed 2026-11-21: `database/schema.sql` defines 16 tables and RLS is enabled on all 16 (`profiles` included). `tests/unit/test_schema_parity.py` keeps models and DDL in agreement. 0054 (2026-12-24) added `charges`, so it is 17 now.
 - Stage documents 00–17 are not in this repo. `PLAN_PHASE.md` is derived from `CLAUDE.md`, not from those missing files.
 
 ## Update protocol

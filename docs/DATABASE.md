@@ -129,7 +129,7 @@ Nothing is deleted and nothing is migrated automatically:
 Verified against a real PostgreSQL server (16.2, started on TCP 127.0.0.1:55432), with no SQLite
 in the path:
 
-- `asyncpg` connects through the app's own engine, and the app created all 16 tables from the models
+- `asyncpg` connects through the app's own engine, and the app created all 17 tables from the models
   on first boot.
 - The demo data loaded into Postgres: 120 tickets, 100 customers, 28 articles, 3 profiles with
   `SAMPLE_DATA_DIR=sample_data_niletel` (13 / 8 / 15 with the default `sample_data`).

@@ -1,7 +1,7 @@
 -- CloudDesk support schema (PostgreSQL / Supabase).
 --
--- AUTHORITY for the table list (CLAUDE.md section 20): this file defines 16 tables and
--- RLS is enabled on all 16 (rls_policies.sql). The SQLAlchemy models in
+-- AUTHORITY for the table list (CLAUDE.md section 20): this file defines 17 tables and
+-- RLS is enabled on all 17 (rls_policies.sql). The SQLAlchemy models in
 -- backend/app/models/entities.py are the portable form; tests/unit/test_schema_parity.py
 -- fails when the two disagree on tables, columns, types or nullability.
 --
@@ -129,6 +129,26 @@ CREATE TABLE subscriptions (
 );
 
 CREATE INDEX ix_subscriptions_customer_id ON subscriptions (customer_id);
+
+CREATE TABLE charges (
+    id VARCHAR(36) NOT NULL DEFAULT gen_random_uuid()::text,
+    charge_id VARCHAR(64) NOT NULL,
+    account VARCHAR(255) NOT NULL,
+    amount FLOAT NOT NULL,
+    currency VARCHAR(3) NOT NULL,
+    period VARCHAR(7) NOT NULL,
+    charged_at DATE NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    provider_ref VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    CONSTRAINT pk_charges PRIMARY KEY (id),
+    CONSTRAINT uq_charges_charge_id UNIQUE (charge_id),
+    CONSTRAINT ck_charges_status CHECK (status IN ('pending', 'succeeded', 'failed', 'refunded'))
+);
+
+CREATE INDEX ix_charges_account_charged_at ON charges (account, charged_at);
 
 CREATE TABLE tickets (
     id VARCHAR(36) NOT NULL DEFAULT gen_random_uuid()::text,
@@ -364,4 +384,6 @@ create trigger trg_escalations_updated_at before update on escalations
 create trigger trg_workflow_events_updated_at before update on workflow_events
     for each row execute function set_updated_at();
 create trigger trg_resolution_actions_updated_at before update on resolution_actions
+    for each row execute function set_updated_at();
+create trigger trg_charges_updated_at before update on charges
     for each row execute function set_updated_at();

@@ -1,4 +1,4 @@
--- Row level security for every CloudDesk table (16 of 16).
+-- Row level security for every CloudDesk table (17 of 17).
 --
 -- The FastAPI backend connects with the Supabase service-role key, server side only.
 -- The browser holds only the anon key and talks to the API, never to these tables, so:
@@ -22,6 +22,7 @@ alter table approval_requests enable row level security;
 alter table escalations enable row level security;
 alter table workflow_events enable row level security;
 alter table resolution_actions enable row level security;
+alter table charges enable row level security;
 
 create policy "audit_logs_service_role_all" on audit_logs
     for all to service_role using (true) with check (true);
@@ -54,6 +55,8 @@ create policy "escalations_service_role_all" on escalations
 create policy "workflow_events_service_role_all" on workflow_events
     for all to service_role using (true) with check (true);
 create policy "resolution_actions_service_role_all" on resolution_actions
+    for all to service_role using (true) with check (true);
+create policy "charges_service_role_all" on charges
     for all to service_role using (true) with check (true);
 
 create policy "profiles_read_own" on profiles

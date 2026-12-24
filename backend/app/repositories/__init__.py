@@ -2,6 +2,7 @@
 
 from app.repositories.audit import AuditRepository
 from app.repositories.base import BaseRepository
+from app.repositories.billing import ChargeRepository
 from app.repositories.knowledge import (
     IncidentRepository,
     ProductRepository,
@@ -27,6 +28,7 @@ __all__ = [
     "ApprovalRepository",
     "AuditRepository",
     "BaseRepository",
+    "ChargeRepository",
     "CustomerMemoryRepository",
     "CustomerRepository",
     "EscalationRepository",

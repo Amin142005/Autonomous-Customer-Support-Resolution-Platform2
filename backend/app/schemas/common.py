@@ -54,6 +54,15 @@ class Plan(StrEnum):
     ENTERPRISE = "enterprise"
 
 
+class ChargeStatus(StrEnum):
+    """What happened to one billing charge. Only ``succeeded`` money can be given back."""
+
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REFUNDED = "refunded"
+
+
 class SenderType(StrEnum):
     CUSTOMER = "customer"
     AGENT = "agent"
