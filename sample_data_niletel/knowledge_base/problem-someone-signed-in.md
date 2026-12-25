@@ -33,7 +33,8 @@ summary: A sign-in you did not make, a code you did not ask for, or an order you
 - Any order, plan change or charge you did not make: billing and the security team review it together, and the charge is frozen while the check is open.
 - The SIM stopped working and a code arrived you did not ask for: possible SIM swap, the line is blocked immediately on request.
 - The security team reviews the sign-in history and comes back with what happened; keep the ticket open until they confirm.
-- A scam message claiming to be us: send a screenshot, do not open the link, and never reply with a code or a card number.
+- A scam message claiming to be us: do not open the link, never reply with a code or a card number, forward it to the fraud shortcode and delete it.
+- An OTP was already shared: the fraud team is alerted immediately so the account is secured, not just the password changed.
 
 ## بالعربي
 
@@ -62,4 +63,5 @@ summary: A sign-in you did not make, a code you did not ask for, or an order you
 - أي طلب أو تغيير باقة أو خصم انت مطلبتوش: الفواتير وفريق الأمان بيراجعوه مع بعض، والخصم بيتجمّد وهو تحت المراجعة.
 - الشريحة وقفت ووصل كود انت مطلبتوش: استبدال شريحة محتمل، والخط بيتوقف فوراً بالطلب.
 - فريق الأمان بيراجع سجل الدخول ويرجعلك باللي حصل؛ سيب التذكرة مفتوحة لحد ما يأكدولك.
-- رسالة نصب بتقول إنها مننا: ابعتها سكرين شوت، متفتحش اللينك، ومتردش عليها بكود ولا برقم كارت.
+- رسالة نصب بتقول إنها مننا: متفتحش اللينك، ومتردش عليها بكود ولا برقم كارت، وحوّلها لرقم مكافحة النصب وامسحها.
+- لو كود OTP اتشارك بالفعل: فريق مكافحة النصب بيتبلّغ فوراً علشان الحساب يتأمّن، مش كلمة السر تتغير وبس.

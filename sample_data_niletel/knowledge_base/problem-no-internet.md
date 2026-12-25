@@ -32,7 +32,8 @@ summary: No internet since this morning - an outage in the area, suspended line,
 ## When to escalate
 - LOS stays red after the restart: a technician is booked, and a line fault is not charged to you.
 - The line is suspended although the bill was paid: the billing team checks the payment.
-- There is a known area outage with no restore time: the ticket is linked to the incident and you get the ETR.
+- There is a confirmed area outage: no technician is booked for an affected line, you get the estimated restore time from the incidents board, and an SMS when the service is back. Long outages follow the outage compensation policy.
+- The restore time is never guessed: only the time on the incidents board is quoted.
 - Everything is green, the cable test fails, and there is no outage: the network team checks the line from our side.
 
 ## بالعربي
@@ -61,5 +62,6 @@ summary: No internet since this morning - an outage in the area, suspended line,
 ### إمتى يتصعّد لموظف
 - LOS فضلت حمرا بعد الريستارت: فني بيتحجز، وعطل الخط مش بيتحسب عليك.
 - الخط موقوف والفاتورة متسدة: فريق الفواتير بيراجع الدفع.
-- فيه انقطاع معلن من غير وقت إصلاح: التذكرة بتتربط بالحادثة وبتاخد وقت الإصلاح المتوقع.
+- فيه انقطاع مؤكد: مفيش فني بيتحجز للخطوط المتأثرة، والعميل بياخد وقت الإصلاح المتوقع من لوحة الأعطال، ورسالة أول ما الخدمة ترجع. الانقطاعات الطويلة بتمشي بقواعد التعويض.
+- وقت الإصلاح مبيتقالش من عندنا: اللي على لوحة الأعطال بس.
 - كل اللمبات خضرا واختبار الكابل فاشل ومفيش انقطاع: فريق الشبكة بيفحص الخط من عندنا.

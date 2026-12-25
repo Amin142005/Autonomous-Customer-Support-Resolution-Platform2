@@ -18,7 +18,7 @@ def test_niletel_records_build():
     records = build_seed_records(NILETEL)
     assert len(records["customers"]) == 100
     assert len(records["tickets"]) == 120
-    assert len(records["support_articles"]) == 44
+    assert len(records["support_articles"]) == 27
     assert len(records["subscriptions"]) == 100
     assert len(records["workspaces"]) == 15
     assert len(records["incidents"]) == 6

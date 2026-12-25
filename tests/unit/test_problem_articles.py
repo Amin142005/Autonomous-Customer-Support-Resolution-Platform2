@@ -27,7 +27,7 @@ PROBLEM_FILES = sorted(KB.glob("problem-*.md"))
 
 
 def test_there_are_ten_problem_articles():
-    assert len(PROBLEM_FILES) == 10
+    assert len(PROBLEM_FILES) == 21
 
 
 def test_every_problem_article_has_the_four_parts_in_both_languages():

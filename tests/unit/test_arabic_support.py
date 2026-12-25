@@ -55,7 +55,7 @@ def chunks():
 
 def test_every_niletel_article_carries_an_arabic_section(chunks):
     arabic_chunks = [c for c in chunks if has_arabic(c.content)]
-    assert len({c.article_id for c in arabic_chunks}) == 44
+    assert len({c.article_id for c in arabic_chunks}) == 27
 
 
 def test_arabic_question_finds_the_arabic_article(chunks):

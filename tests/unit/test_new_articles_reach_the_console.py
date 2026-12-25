@@ -67,7 +67,7 @@ async def session():
 def test_the_ten_problem_articles_are_in_the_dataset():
     slugs = {article["slug"] for article in load_article_files(NILETEL)}
     assert NEW_SLUGS <= slugs
-    assert len(slugs) == 44
+    assert len(slugs) == 27
 
 
 async def test_a_seeded_database_gains_the_new_articles_once(session):
@@ -84,7 +84,7 @@ async def test_a_seeded_database_gains_the_new_articles_once(session):
 
 async def test_an_article_that_is_already_there_is_left_alone(session):
     articles = SupportArticleRepository(session)
-    existing = [a for a in await articles.list_all(limit=200) if a.slug == "billing-and-invoices"]
+    existing = [a for a in await articles.list_all(limit=200) if a.slug == "plans-and-prices"]
     assert existing, "the old articles have to be in the database"
     before = existing[0].body
 

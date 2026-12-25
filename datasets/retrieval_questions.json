@@ -3,409 +3,409 @@
     "id": "en-01",
     "language": "en",
     "question": "my verification code is not working",
-    "expected_slug": "niletel-app-account-management"
+    "expected_slug": "problem-cant-log-in-to-app"
   },
   {
     "id": "en-02",
     "language": "en",
     "question": "my card payment was declined",
-    "expected_slug": "failed-card-payments"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "en-03",
     "language": "en",
     "question": "how do I pay my bill at a Fawry kiosk",
-    "expected_slug": "fawry-and-cash-payments"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "en-04",
     "language": "en",
     "question": "my internet keeps disconnecting every few minutes",
-    "expected_slug": "intermittent-drops"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "en-05",
     "language": "en",
     "question": "how much is the early termination fee",
-    "expected_slug": "contract-and-early-termination"
+    "expected_slug": "problem-cancel-my-line"
   },
   {
     "id": "en-06",
     "language": "en",
     "question": "I want to move my number from Vodafone to NileTel",
-    "expected_slug": "number-porting-in"
+    "expected_slug": "problem-number-not-ported"
   },
   {
     "id": "en-07",
     "language": "en",
     "question": "someone called me asking for my OTP and said they are from NileTel",
-    "expected_slug": "phishing-and-fraud-messages"
+    "expected_slug": "problem-someone-signed-in"
   },
   {
     "id": "en-08",
     "language": "en",
     "question": "my speed dropped after I used up my data quota",
-    "expected_slug": "fair-usage-policy"
+    "expected_slug": "problem-slow-internet-evening"
   },
   {
     "id": "msa-01",
     "language": "msa",
     "question": "رمز التحقق لا يعمل",
-    "expected_slug": "niletel-app-account-management"
+    "expected_slug": "problem-cant-log-in-to-app"
   },
   {
     "id": "msa-02",
     "language": "msa",
     "question": "كيف أغير كلمة سر الواي فاي",
-    "expected_slug": "wifi-password-change"
+    "expected_slug": "problem-wifi-password"
   },
   {
     "id": "msa-03",
     "language": "msa",
     "question": "أريد إلغاء الخط نهائياً",
-    "expected_slug": "line-cancellation"
+    "expected_slug": "problem-cancel-my-line"
   },
   {
     "id": "msa-04",
     "language": "msa",
     "question": "ما هي رسوم الإلغاء المبكر للعقد",
-    "expected_slug": "contract-and-early-termination"
+    "expected_slug": "problem-cancel-my-line"
   },
   {
     "id": "msa-05",
     "language": "msa",
     "question": "الإنترنت بطيء جداً في المساء",
-    "expected_slug": "slow-speed-troubleshooting"
+    "expected_slug": "problem-slow-internet-evening"
   },
   {
     "id": "msa-06",
     "language": "msa",
     "question": "أريد استبدال شريحة مفقودة",
-    "expected_slug": "sim-swap-and-replacement"
+    "expected_slug": "problem-sim-not-working"
   },
   {
     "id": "msa-07",
     "language": "msa",
     "question": "كيف أشترك في التجوال الدولي",
-    "expected_slug": "international-roaming"
+    "expected_slug": "problem-roaming-not-working"
   },
   {
     "id": "eg-01",
     "language": "eg",
     "question": "رقمى متحولش",
-    "expected_slug": "number-porting-in"
+    "expected_slug": "problem-number-not-ported"
   },
   {
     "id": "eg-02",
     "language": "eg",
     "question": "النت عندي بيقطع كل شوية",
-    "expected_slug": "intermittent-drops"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "eg-03",
     "language": "eg",
     "question": "الكارت اترفض ومش عارف أدفع",
-    "expected_slug": "failed-card-payments"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "eg-04",
     "language": "eg",
     "question": "عايز ألغي الخط بتاعي",
-    "expected_slug": "line-cancellation"
+    "expected_slug": "problem-cancel-my-line"
   },
   {
     "id": "eg-05",
     "language": "eg",
     "question": "الواي فاي مش واصل في أوضة النوم",
-    "expected_slug": "wifi-coverage-and-mesh"
+    "expected_slug": "problem-weak-wifi-in-far-room"
   },
   {
     "id": "eg-06",
     "language": "eg",
     "question": "السرعة بقت بطيئة بعد ما خلصت الباقة",
-    "expected_slug": "fair-usage-policy"
+    "expected_slug": "problem-slow-internet-evening"
   },
   {
     "id": "eg-07",
     "language": "eg",
     "question": "الشريحة ضاعت مني أعمل إيه",
-    "expected_slug": "sim-swap-and-replacement"
+    "expected_slug": "problem-sim-not-working"
   },
   {
     "id": "en-09",
     "language": "en",
     "question": "does my phone support 5G on NileTel",
-    "expected_slug": "5g-coverage-and-device-support"
+    "expected_slug": "problem-no-5g"
   },
   {
     "id": "en-10",
     "language": "en",
     "question": "is there an outage in my area and when will it be fixed",
-    "expected_slug": "area-outages-and-etrs"
+    "expected_slug": "problem-no-internet"
   },
   {
     "id": "en-11",
     "language": "en",
     "question": "why is there a prorated charge on my bill",
-    "expected_slug": "how-to-read-your-bill"
+    "expected_slug": "problem-bill-explained"
   },
   {
     "id": "en-12",
     "language": "en",
     "question": "I want to escalate my complaint to the NTRA",
-    "expected_slug": "complaints-and-ntra-escalation"
+    "expected_slug": "problem-complaint-not-answered"
   },
   {
     "id": "en-13",
     "language": "en",
     "question": "how do I activate roaming before I travel",
-    "expected_slug": "international-roaming"
+    "expected_slug": "problem-roaming-not-working"
   },
   {
     "id": "en-14",
     "language": "en",
     "question": "no internet at all, what should I check first",
-    "expected_slug": "internet-outage-checks"
+    "expected_slug": "problem-no-internet"
   },
   {
     "id": "en-15",
     "language": "en",
     "question": "does unused data roll over to next month",
-    "expected_slug": "mobile-data-topup-and-rollover"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "en-16",
     "language": "en",
     "question": "I am moving to a new apartment, how do I transfer my line",
-    "expected_slug": "moving-home-service-transfer"
+    "expected_slug": "problem-move-to-a-new-home"
   },
   {
     "id": "en-17",
     "language": "en",
     "question": "which ways can I pay my bill",
-    "expected_slug": "payment-methods"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "en-18",
     "language": "en",
     "question": "I want to downgrade my plan",
-    "expected_slug": "plan-upgrades-and-downgrades"
+    "expected_slug": "problem-plan-change-not-applied"
   },
   {
     "id": "en-19",
     "language": "en",
     "question": "how do I factory reset my router",
-    "expected_slug": "router-restart-and-setup"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "en-20",
     "language": "en",
     "question": "my speed test shows less than my plan speed",
-    "expected_slug": "slow-speed-troubleshooting"
+    "expected_slug": "problem-slow-internet-evening"
   },
   {
     "id": "en-21",
     "language": "en",
     "question": "I need a static IP for my company cameras",
-    "expected_slug": "static-ip-for-business"
+    "expected_slug": "problem-static-ip-not-working"
   },
   {
     "id": "en-22",
     "language": "en",
     "question": "how do I turn on voicemail",
-    "expected_slug": "voicemail-and-call-features"
+    "expected_slug": "problem-voicemail-not-working"
   },
   {
     "id": "en-23",
     "language": "en",
     "question": "how do I change my Wi-Fi password",
-    "expected_slug": "wifi-password-change"
+    "expected_slug": "problem-wifi-password"
   },
   {
     "id": "msa-08",
     "language": "msa",
     "question": "هل التغطية 5G متاحة في القاهرة الجديدة",
-    "expected_slug": "5g-coverage-and-device-support"
+    "expected_slug": "problem-no-5g"
   },
   {
     "id": "msa-09",
     "language": "msa",
     "question": "متى تصدر الفاتورة الشهرية",
-    "expected_slug": "billing-and-invoices"
+    "expected_slug": "problem-bill-explained"
   },
   {
     "id": "msa-10",
     "language": "msa",
     "question": "كيف أقرأ بنود الفاتورة",
-    "expected_slug": "how-to-read-your-bill"
+    "expected_slug": "problem-bill-explained"
   },
   {
     "id": "msa-11",
     "language": "msa",
     "question": "شحنت بيانات إضافية ولم تُضف",
-    "expected_slug": "mobile-data-topup-and-rollover"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "msa-12",
     "language": "msa",
     "question": "متى يحضر الفني لتركيب الخط الجديد",
-    "expected_slug": "new-line-installation"
+    "expected_slug": "problem-installation-late"
   },
   {
     "id": "msa-13",
     "language": "msa",
     "question": "ما طرق دفع الفاتورة المتاحة",
-    "expected_slug": "payment-methods"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "msa-14",
     "language": "msa",
     "question": "أريد ترقية الباقة في منتصف الشهر",
-    "expected_slug": "plan-upgrades-and-downgrades"
+    "expected_slug": "problem-plan-change-not-applied"
   },
   {
     "id": "msa-15",
     "language": "msa",
     "question": "هل يمكن الحصول على IP ثابت للشركة",
-    "expected_slug": "static-ip-for-business"
+    "expected_slug": "problem-static-ip-not-working"
   },
   {
     "id": "msa-16",
     "language": "msa",
     "question": "التغطية ضعيفة في الغرف البعيدة، هل يوجد Mesh",
-    "expected_slug": "wifi-coverage-and-mesh"
+    "expected_slug": "problem-weak-wifi-in-far-room"
   },
   {
     "id": "eg-08",
     "language": "eg",
     "question": "في انقطاع في المنطقة ولا لأ وإمتى هيرجع",
-    "expected_slug": "area-outages-and-etrs"
+    "expected_slug": "problem-no-internet"
   },
   {
     "id": "eg-09",
     "language": "eg",
     "question": "مش راضي عن الرد وعايز أشتكي للجهاز",
-    "expected_slug": "complaints-and-ntra-escalation"
+    "expected_slug": "problem-complaint-not-answered"
   },
   {
     "id": "eg-10",
     "language": "eg",
     "question": "دفعت في فوري وبعد ساعتين لسه مش ظاهر",
-    "expected_slug": "fawry-and-cash-payments"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "eg-11",
     "language": "eg",
     "question": "النت واقف خالص أعمل إيه الأول",
-    "expected_slug": "internet-outage-checks"
+    "expected_slug": "problem-no-internet"
   },
   {
     "id": "eg-12",
     "language": "eg",
     "question": "هانتقل لشقة جديدة أعمل إيه في الخط",
-    "expected_slug": "moving-home-service-transfer"
+    "expected_slug": "problem-move-to-a-new-home"
   },
   {
     "id": "eg-13",
     "language": "eg",
     "question": "تركيب خط جديد بيكلف كام",
-    "expected_slug": "new-line-installation"
+    "expected_slug": "problem-installation-late"
   },
   {
     "id": "eg-14",
     "language": "eg",
     "question": "واحد اتصل بي وقالي أنا من NileTel وعايز الكود",
-    "expected_slug": "phishing-and-fraud-messages"
+    "expected_slug": "problem-someone-signed-in"
   },
   {
     "id": "eg-15",
     "language": "eg",
     "question": "الراوتر محتاج ريستارت إزاي",
-    "expected_slug": "router-restart-and-setup"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "eg-16",
     "language": "eg",
     "question": "عايز أشغل البريد الصوتي",
-    "expected_slug": "voicemail-and-call-features"
+    "expected_slug": "problem-voicemail-not-working"
   },
   {
     "id": "eg-17",
     "language": "eg",
     "question": "الفاتورة بتنزل إمتى كل شهر",
-    "expected_slug": "billing-and-invoices"
+    "expected_slug": "problem-bill-explained"
   },
   {
     "id": "ar-01",
     "language": "eg",
     "question": "الفاتورة طلعت أغلى من الشهر اللي فات ومش فاهم الزيادة دي",
-    "expected_slug": "billing-and-invoices"
+    "expected_slug": "problem-bill-explained"
   },
   {
     "id": "ar-02",
     "language": "eg",
     "question": "عايز أعرف استهلكت كام جيجا الشهر ده",
-    "expected_slug": "mobile-data-topup-and-rollover"
+    "expected_slug": "problem-payment-not-credited"
   },
   {
     "id": "ar-03",
     "language": "eg",
     "question": "لمبة الراوتر بقت حمرا ومفيش نت خالص",
-    "expected_slug": "router-restart-and-setup"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "ar-04",
     "language": "eg",
     "question": "النت بيفصل كل ما حد يتكلم في التليفون",
-    "expected_slug": "intermittent-drops"
+    "expected_slug": "problem-red-light-on-router"
   },
   {
     "id": "ar-05",
     "language": "eg",
     "question": "عايز أنقل خطي من شركة تانية لـNileTel",
-    "expected_slug": "number-porting-in"
+    "expected_slug": "problem-number-not-ported"
   },
   {
     "id": "ar-06",
     "language": "eg",
     "question": "وصلتني رسالة فيها لينك وبتقولي كسبت جايزة",
-    "expected_slug": "phishing-and-fraud-messages"
+    "expected_slug": "problem-someone-signed-in"
   },
   {
     "id": "ar-07",
     "language": "eg",
     "question": "الواي فاي ضعيف في الأوض اللي فوق",
-    "expected_slug": "wifi-coverage-and-mesh"
+    "expected_slug": "problem-weak-wifi-in-far-room"
   },
   {
     "id": "ar-08",
     "language": "eg",
     "question": "عايز أرقّي الباقة بتاعتي",
-    "expected_slug": "plan-upgrades-and-downgrades"
+    "expected_slug": "problem-plan-change-not-applied"
   },
   {
     "id": "ar-09",
     "language": "eg",
     "question": "كود الـOTP مش بيوصل في تطبيق NileTel",
-    "expected_slug": "niletel-app-account-management"
+    "expected_slug": "problem-cant-log-in-to-app"
   },
   {
     "id": "ar-10",
     "language": "eg",
     "question": "الشريحة باظت ومش بتقرا شبكة",
-    "expected_slug": "sim-swap-and-replacement"
+    "expected_slug": "problem-sim-not-working"
   },
   {
     "id": "ar-11",
     "language": "msa",
     "question": "الخط الجديد لم يتم تفعيله بعد التركيب",
-    "expected_slug": "new-line-installation"
+    "expected_slug": "problem-installation-late"
   },
   {
     "id": "ar-12",
     "language": "msa",
     "question": "كيف أغيّر اسم شبكة الواي فاي",
-    "expected_slug": "wifi-password-change"
+    "expected_slug": "problem-wifi-password"
   },
   {
     "id": "en-24",
@@ -622,5 +622,137 @@
     "language": "eg",
     "question": "الرقم ماانتقلش لسه",
     "expected_slug": "problem-number-not-ported"
+  },
+  {
+    "id": "prob3-1",
+    "language": "en",
+    "question": "i forgot my wifi password",
+    "expected_slug": "problem-wifi-password"
+  },
+  {
+    "id": "prob3-2",
+    "language": "eg",
+    "question": "عايز أغيّر كلمة سر الواي فاي",
+    "expected_slug": "problem-wifi-password"
+  },
+  {
+    "id": "prob3-3",
+    "language": "en",
+    "question": "the app verification code never arrives",
+    "expected_slug": "problem-cant-log-in-to-app"
+  },
+  {
+    "id": "prob3-4",
+    "language": "eg",
+    "question": "مش عارف أدخل على التطبيق والكود مش بيوصل",
+    "expected_slug": "problem-cant-log-in-to-app"
+  },
+  {
+    "id": "prob3-5",
+    "language": "en",
+    "question": "why is my bill higher this month",
+    "expected_slug": "problem-bill-explained"
+  },
+  {
+    "id": "prob3-6",
+    "language": "eg",
+    "question": "الفاتورة فيها بنود مش فاهمها",
+    "expected_slug": "problem-bill-explained"
+  },
+  {
+    "id": "prob3-7",
+    "language": "en",
+    "question": "how much is the cancellation fine",
+    "expected_slug": "problem-cancel-my-line"
+  },
+  {
+    "id": "prob3-8",
+    "language": "eg",
+    "question": "عايز ألغي الخدمة",
+    "expected_slug": "problem-cancel-my-line"
+  },
+  {
+    "id": "prob3-9",
+    "language": "en",
+    "question": "i am moving home how do i transfer my internet",
+    "expected_slug": "problem-move-to-a-new-home"
+  },
+  {
+    "id": "prob3-10",
+    "language": "eg",
+    "question": "ناقل البيت وعايز أنقل الخط",
+    "expected_slug": "problem-move-to-a-new-home"
+  },
+  {
+    "id": "prob3-11",
+    "language": "en",
+    "question": "nobody came to install the line",
+    "expected_slug": "problem-installation-late"
+  },
+  {
+    "id": "prob3-12",
+    "language": "eg",
+    "question": "التركيب اتأخر ومحدش جه",
+    "expected_slug": "problem-installation-late"
+  },
+  {
+    "id": "prob3-13",
+    "language": "en",
+    "question": "i upgraded my plan but the speed is the same",
+    "expected_slug": "problem-plan-change-not-applied"
+  },
+  {
+    "id": "prob3-14",
+    "language": "eg",
+    "question": "غيّرت الباقة والتغيير مش ظاهر",
+    "expected_slug": "problem-plan-change-not-applied"
+  },
+  {
+    "id": "prob3-15",
+    "language": "en",
+    "question": "my static ip is not working for the cameras",
+    "expected_slug": "problem-static-ip-not-working"
+  },
+  {
+    "id": "prob3-16",
+    "language": "eg",
+    "question": "الـIP الثابت مش شغال",
+    "expected_slug": "problem-static-ip-not-working"
+  },
+  {
+    "id": "prob3-17",
+    "language": "en",
+    "question": "voicemail is not working",
+    "expected_slug": "problem-voicemail-not-working"
+  },
+  {
+    "id": "prob3-18",
+    "language": "eg",
+    "question": "البريد الصوتي مش شغال",
+    "expected_slug": "problem-voicemail-not-working"
+  },
+  {
+    "id": "prob3-19",
+    "language": "en",
+    "question": "my complaint has not been answered",
+    "expected_slug": "problem-complaint-not-answered"
+  },
+  {
+    "id": "prob3-20",
+    "language": "eg",
+    "question": "شكوى من غير رد",
+    "expected_slug": "problem-complaint-not-answered"
+  },
+  {
+    "id": "prob3-21",
+    "language": "en",
+    "question": "my phone shows 4g and never 5g",
+    "expected_slug": "problem-no-5g"
+  },
+  {
+    "id": "prob3-22",
+    "language": "eg",
+    "question": "الموبايل بيقرا 4G ومفيش 5G",
+    "expected_slug": "problem-no-5g"
   }
 ]

@@ -19,7 +19,7 @@ summary: Wi-Fi is strong next to the router and weak in the bedroom - walls, rou
 - The router is on the floor, behind the TV, or inside a cupboard.
 - The phone is on the 2.4 GHz band while 5 GHz is available and unused.
 - Neighbour networks on the same channel.
-- A large flat with one router in one corner.
+- A large flat with one router in one corner. Coverage inside the home is the customer's side of the service; for flats over 150 square metres one router is not enough.
 
 ## Fix, step by step
 1. Run a speed test by cable at the router first. If the line is fine, the problem is the Wi-Fi.
@@ -47,7 +47,7 @@ summary: Wi-Fi is strong next to the router and weak in the bedroom - walls, rou
 - الراوتر على الأرض أو ورا التلفزيون أو جوه دولاب.
 - الموبايل على 2.4 جيجا و5 جيجا متاحة ومش مستخدمة.
 - شبكات الجيران على نفس القناة.
-- شقة كبيرة وراوتر واحد في ركن.
+- شقة كبيرة وراوتر واحد في ركن. تغطية الواي فاي جوه البيت مسؤولية العميل؛ والشقق أكتر من 150 متر محتاجة أكتر من راوتر.
 
 ### خطوات الحل بالترتيب
 1. اعمل اختبار سرعة بالكابل عند الراوتر الأول. لو الخط مظبوط، المشكلة في الواي فاي.

@@ -53,7 +53,7 @@ def _case(**overrides) -> ReplyCase:
         "language": "eg",
         "subject": "النت قاطع",
         "body": "النت قاطع من الصبح",
-        "expected_article": "internet-outage-checks",
+        "expected_article": "problem-no-internet",
         "must_mention": ("الراوتر", "الكابل", "الخط"),
         "must_not_mention": (),
     }
@@ -67,7 +67,7 @@ def _run(reply: str, **overrides) -> ReplyRun:
         "language": "eg",
         "reply": reply,
         "citations": ("kb://internet-outage-checks#arabic",),
-        "retrieved_articles": ("internet-outage-checks",),
+        "retrieved_articles": ("problem-no-internet",),
         "article_text": (
             "افصل الراوتر من الكهربا واستنى دقيقة. "
             "افصل كابل التليفون من الراوتر وشوف اللمبة. "
@@ -134,7 +134,7 @@ ROUTER_STEP = "افصل الراوتر عن الكهرباء لمدة 30 ثان�
 @pytest.fixture(scope="module")
 def router_article(articles) -> str:
     return next(
-        article["body"] for article in articles if article["slug"] == "router-restart-and-setup"
+        article["body"] for article in articles if article["slug"] == "problem-red-light-on-router"
     )
 
 
@@ -164,7 +164,7 @@ def test_an_arabic_paraphrase_of_the_article_counts_as_grounded(router_article):
         _run(
             f"1. {ROUTER_STEP}",
             article_text=router_article,
-            retrieved_articles=("router-restart-and-setup",),
+            retrieved_articles=("problem-red-light-on-router",),
             citations=("kb://router-restart-and-setup#arabic",),
         ),
         company="NileTel",
@@ -180,7 +180,7 @@ def test_an_invented_step_is_still_not_grounded(router_article):
         _run(
             "1. هنبعتلك فني بكرة",
             article_text=router_article,
-            retrieved_articles=("router-restart-and-setup",),
+            retrieved_articles=("problem-red-light-on-router",),
             citations=("kb://router-restart-and-setup#arabic",),
         ),
         company="NileTel",
