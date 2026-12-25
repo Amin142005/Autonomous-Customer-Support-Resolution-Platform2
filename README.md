@@ -116,7 +116,7 @@ make seed       # load sample data into the database
 make ingest     # chunk and index the knowledge base
 make backend    # FastAPI on http://localhost:8000
 ```
-
+# uv run python -m uvicorn app.main:app --app-dir backend --port 8000 --reload
 ### Terminal demo
 
 ```bash
