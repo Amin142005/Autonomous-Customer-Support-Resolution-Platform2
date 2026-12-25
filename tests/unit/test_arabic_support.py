@@ -55,13 +55,13 @@ def chunks():
 
 def test_every_niletel_article_carries_an_arabic_section(chunks):
     arabic_chunks = [c for c in chunks if has_arabic(c.content)]
-    assert len({c.article_id for c in arabic_chunks}) == 28
+    assert len({c.article_id for c in arabic_chunks}) == 44
 
 
 def test_arabic_question_finds_the_arabic_article(chunks):
     hits = BM25(chunks).search("الفاتورة عالية الشهر ده", 3)
     assert hits, "an Arabic question must return something"
-    assert "الفاتورة" in hits[0][0].title
+    assert "فاتورة" in hits[0][0].title
 
 
 def test_arabic_ticket_finds_outage_or_router_evidence(chunks):
@@ -75,7 +75,7 @@ async def test_semantic_search_returns_an_arabic_hit(chunks):
     await store.add_documents(chunks)
     hits = await store.search("عايز أسترجع فلوسي من الفاتورة", top_k=3)
     assert hits and hits[0].score > 0
-    assert "الفاتورة" in hits[0].chunk.title
+    assert "فاتورة" in hits[0].chunk.title
 
 
 def test_prompts_ask_for_the_customers_language():

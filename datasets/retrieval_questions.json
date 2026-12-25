@@ -406,5 +406,221 @@
     "language": "msa",
     "question": "كيف أغيّر اسم شبكة الواي فاي",
     "expected_slug": "wifi-password-change"
+  },
+  {
+    "id": "en-24",
+    "language": "en",
+    "question": "how much does home internet cost per month",
+    "expected_slug": "plans-and-prices"
+  },
+  {
+    "id": "eg-18",
+    "language": "eg",
+    "question": "الباقات بكام عندكم",
+    "expected_slug": "plans-and-prices"
+  },
+  {
+    "id": "en-25",
+    "language": "en",
+    "question": "what does roaming cost for a week in dubai",
+    "expected_slug": "roaming-prices-and-bundles"
+  },
+  {
+    "id": "ar-13",
+    "language": "msa",
+    "question": "كم سعر باقة التجوال الأسبوعية",
+    "expected_slug": "roaming-prices-and-bundles"
+  },
+  {
+    "id": "en-26",
+    "language": "en",
+    "question": "how much is a static ip for the office",
+    "expected_slug": "business-plans-and-static-ip-prices"
+  },
+  {
+    "id": "eg-19",
+    "language": "eg",
+    "question": "عايز IP ثابت للشركة بكام",
+    "expected_slug": "business-plans-and-static-ip-prices"
+  },
+  {
+    "id": "en-27",
+    "language": "en",
+    "question": "how much is 10 gb of extra data",
+    "expected_slug": "mobile-addons-and-rollover-prices"
+  },
+  {
+    "id": "eg-20",
+    "language": "eg",
+    "question": "إضافة البيانات بكام والترحيل بيشتغل إزاي",
+    "expected_slug": "mobile-addons-and-rollover-prices"
+  },
+  {
+    "id": "en-28",
+    "language": "en",
+    "question": "if i upgrade my plan mid month what do i pay",
+    "expected_slug": "plan-change-prices-and-proration"
+  },
+  {
+    "id": "eg-21",
+    "language": "eg",
+    "question": "لو رقيت الباقة في نص الشهر الفرق بيتحسب إزاي",
+    "expected_slug": "plan-change-prices-and-proration"
+  },
+  {
+    "id": "en-29",
+    "language": "en",
+    "question": "how much is the cancellation fee",
+    "expected_slug": "cancellation-costs-and-notice"
+  },
+  {
+    "id": "ar-14",
+    "language": "msa",
+    "question": "ما هي غرامة إلغاء الخدمة والإجراءات المطلوبة",
+    "expected_slug": "cancellation-costs-and-notice"
+  },
+  {
+    "id": "en-30",
+    "language": "en",
+    "question": "the los light is red on my router",
+    "expected_slug": "problem-red-light-on-router"
+  },
+  {
+    "id": "eg-22",
+    "language": "eg",
+    "question": "لمبة LOS حمرا معناها إيه",
+    "expected_slug": "problem-red-light-on-router"
+  },
+  {
+    "id": "en-31",
+    "language": "en",
+    "question": "how do i know if there is an outage in my area",
+    "expected_slug": "problem-no-internet"
+  },
+  {
+    "id": "eg-23",
+    "language": "eg",
+    "question": "أعرف إزاي إن فيه عطل في المنطقة وأبلغ إزاي",
+    "expected_slug": "problem-no-internet"
+  },
+  {
+    "id": "en-32",
+    "language": "en",
+    "question": "i was charged twice for the same bill",
+    "expected_slug": "problem-charged-twice"
+  },
+  {
+    "id": "eg-24",
+    "language": "eg",
+    "question": "اتخصم مني مرتين على نفس الفاتورة",
+    "expected_slug": "problem-charged-twice"
+  },
+  {
+    "id": "en-33",
+    "language": "en",
+    "question": "someone signed in to my account what should i do",
+    "expected_slug": "problem-someone-signed-in"
+  },
+  {
+    "id": "eg-25",
+    "language": "eg",
+    "question": "حد دخل على حسابي أعمل إيه",
+    "expected_slug": "problem-someone-signed-in"
+  },
+  {
+    "id": "en-prob1",
+    "language": "en",
+    "question": "my internet is down since this morning",
+    "expected_slug": "problem-no-internet"
+  },
+  {
+    "id": "eg-prob2",
+    "language": "eg",
+    "question": "النت قاطع من الصبح",
+    "expected_slug": "problem-no-internet"
+  },
+  {
+    "id": "en-prob3",
+    "language": "en",
+    "question": "there is a red light on the router",
+    "expected_slug": "problem-red-light-on-router"
+  },
+  {
+    "id": "eg-prob4",
+    "language": "eg",
+    "question": "اللمبة الحمرا في الراوتر",
+    "expected_slug": "problem-red-light-on-router"
+  },
+  {
+    "id": "en-prob5",
+    "language": "en",
+    "question": "the internet is slow after 8 pm",
+    "expected_slug": "problem-slow-internet-evening"
+  },
+  {
+    "id": "eg-prob6",
+    "language": "eg",
+    "question": "السرعة بقت بطيئة بعد 8 بالليل",
+    "expected_slug": "problem-slow-internet-evening"
+  },
+  {
+    "id": "en-prob7",
+    "language": "en",
+    "question": "my sim is not working and there is no network",
+    "expected_slug": "problem-sim-not-working"
+  },
+  {
+    "id": "eg-prob8",
+    "language": "eg",
+    "question": "الشريحة مش بتشتغل",
+    "expected_slug": "problem-sim-not-working"
+  },
+  {
+    "id": "en-prob9",
+    "language": "en",
+    "question": "i paid but the balance did not show",
+    "expected_slug": "problem-payment-not-credited"
+  },
+  {
+    "id": "eg-prob10",
+    "language": "eg",
+    "question": "الرصيد مش ظهر بعد الشحن",
+    "expected_slug": "problem-payment-not-credited"
+  },
+  {
+    "id": "en-prob11",
+    "language": "en",
+    "question": "the wifi is weak in the other room",
+    "expected_slug": "problem-weak-wifi-in-far-room"
+  },
+  {
+    "id": "eg-prob12",
+    "language": "eg",
+    "question": "الواي فاي ضعيف في أوضة تانية",
+    "expected_slug": "problem-weak-wifi-in-far-room"
+  },
+  {
+    "id": "en-prob13",
+    "language": "en",
+    "question": "roaming is not working while i am abroad",
+    "expected_slug": "problem-roaming-not-working"
+  },
+  {
+    "id": "eg-prob14",
+    "language": "eg",
+    "question": "التجوال مش شغال وأنا بره",
+    "expected_slug": "problem-roaming-not-working"
+  },
+  {
+    "id": "en-prob15",
+    "language": "en",
+    "question": "my number was not ported yet",
+    "expected_slug": "problem-number-not-ported"
+  },
+  {
+    "id": "eg-prob16",
+    "language": "eg",
+    "question": "الرقم ماانتقلش لسه",
+    "expected_slug": "problem-number-not-ported"
   }
 ]

@@ -191,7 +191,9 @@ async def test_an_installation_question_is_replaced_without_inventing_a_date(mon
     assert INSTALL_STEPS[0] in reply
     # Nothing invented: any time the reply carries is a time the article stated.
     article = " ".join(item.snippet for item in await _evidence(store, INSTALL))
-    assert all(number in article for number in re.findall(r"\d+", reply))
+    # The numbered list is ours, not a claim: strip the markers before looking for invented numbers.
+    body = re.sub(r"(?m)^\s*\d+[.)]\s*", "", reply)
+    assert all(number in article for number in re.findall(r"\d+", body))
 
 
 async def test_a_question_stays_when_no_article_covers_the_message(monkeypatch, store):

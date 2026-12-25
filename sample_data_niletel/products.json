@@ -68,5 +68,19 @@
   "description": "Extra mesh node for large apartments, 12-month installment.",
   "kind": "device",
   "monthly_price": 150
+ },
+ {
+  "sku": "addon-static-ip",
+  "name": "Static IP add-on",
+  "description": "One fixed public IP for cameras, servers and remote access. Business plans only.",
+  "kind": "addon",
+  "monthly_price": 100
+ },
+ {
+  "sku": "addon-roaming-day",
+  "name": "Roaming Day Pass",
+  "description": "24 hours of roaming: 1 GB and 20 minutes in most destinations.",
+  "kind": "addon",
+  "monthly_price": 75
  }
 ]

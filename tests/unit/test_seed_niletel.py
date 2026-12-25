@@ -18,11 +18,11 @@ def test_niletel_records_build():
     records = build_seed_records(NILETEL)
     assert len(records["customers"]) == 100
     assert len(records["tickets"]) == 120
-    assert len(records["support_articles"]) == 28
+    assert len(records["support_articles"]) == 44
     assert len(records["subscriptions"]) == 100
     assert len(records["workspaces"]) == 15
     assert len(records["incidents"]) == 6
-    assert len(records["products"]) == 10
+    assert len(records["products"]) == 12
 
 
 def test_niletel_values_fit_the_schema_enums():

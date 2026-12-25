@@ -332,16 +332,44 @@ async def _top_up_charges(session: AsyncSession, data_dir: Path | None) -> dict[
     return {"charges": await charges.add_many(build_charge_records(root))}
 
 
+async def _top_up_support_articles(
+    session: AsyncSession, data_dir: Path | None
+) -> dict[str, int]:
+    """Add the knowledge articles this database does not have yet (0061).
+
+    The console's knowledge screen reads the ``support_articles`` table, and a database seeded
+    before the new articles existed has only the old ones. This inserts the missing rows by their
+    stable id: an article that is already there is left exactly as it is, and a second start adds
+    nothing. Retrieval reads the vector index, not this table, so the two are filled separately.
+    """
+    root = resolve_data_dir(data_dir)
+    if not (root / "knowledge_base").is_dir():
+        return {}
+    repo = SupportArticleRepository(session)
+    added = 0
+    for article in load_article_files(root):
+        if await repo.get(article["id"]) is not None:
+            continue
+        await repo.add(**article)
+        added += 1
+    return {"support_articles": added} if added else {}
+
+
 async def bootstrap_demo_data(data_dir: Path | None = None) -> BootstrapResult:
     """Load the sample data when the database has no customers and no tickets.
 
     One transaction, so a failure leaves the database empty and the next start retries.
     A non-empty database is left alone, which is what makes a second startup a no-op - except for
-    a missing billing ledger, which is filled once (patch 0054).
+    a missing billing ledger (0054) and knowledge articles added after the first seed (0061), which
+    are each filled once.
     """
     async with session_scope() as session:
         if await CustomerRepository(session).count() or await TicketRepository(session).count():
-            return BootstrapResult(loaded=False, counts=await _top_up_charges(session, data_dir))
+            counts = await _top_up_charges(session, data_dir)
+            # New knowledge articles reach a database seeded before they existed, the same way
+            # 0054 filled an empty billing ledger. Existing rows are left alone.
+            counts.update(await _top_up_support_articles(session, data_dir))
+            return BootstrapResult(loaded=False, counts=counts)
         records = build_seed_records(data_dir)
         counts: dict[str, int] = {}
         for table, repo_class in SEED_TABLES.items():
