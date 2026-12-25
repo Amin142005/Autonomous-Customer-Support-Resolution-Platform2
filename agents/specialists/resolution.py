@@ -33,6 +33,8 @@ from app.tools import ToolPolicy
 
 from agents import money, rules
 from agents.prompts import (
+    NO_ANSWER_AR,
+    NO_ANSWER_EN,
     REPLY_PROMPT,
     build_system,
     build_user,
@@ -44,8 +46,11 @@ from agents.specialists.clarify import article_covers, asks_only, read_detail
 from rag.text import has_arabic
 
 STEP_HEADING_ENGLISH = "Steps to try:"
+#: The label above the steps in a customer reply, written to the customer. The old wording
+#: ("الخطوات المقترحة") is the phrase the console used for the support team's own procedure, so a
+#: customer reply that carried it read like an internal block (CD-3131).
 STEP_HEADING_ARABIC = (
-    "\u0627\u0644\u062e\u0637\u0648\u0627\u062a \u0627\u0644\u0645\u0642\u062a\u0631\u062d\u0629:"
+    "\u062c\u0631\u0651\u0628 \u0627\u0644\u062e\u0637\u0648\u0627\u062a \u062f\u064a:"
 )
 
 #: Our own material, named: an article, the knowledge base, the help centre (Arabic too).
@@ -121,6 +126,36 @@ def customer_safe_steps(steps: Iterable[str]) -> list[str]:
     left out, so the list is filtered before it reaches the customer reply.
     """
     return [step for step in steps if not _is_staff_step(step)]
+
+
+#: A message that reports something broken, in either script. Used to protect a question that
+#: also reports a fault ("ليه النت فاصل؟"): it keeps its steps.
+_FAULT_REPORT = re.compile(
+    r"\b(?:not working|doesn'?t work|does not work|stopped|error|problem|issue|broken|slow|down"
+    r"|drops?|dropping|offline|disconnected|no internet|fault|failed|failing|blocked|locked"
+    r"|charged|refund)\b"
+    r"|\u0645\u0634 \u0634\u063a\u0627\u0644|\u0645\u0634 \u0628\u064a\u0641\u062a\u062d|\u0645\u0634 \u0628\u064a\u0648\u0635\u0644|\u0645\u0634 \u0628\u062a\u0631\u062f|\u0645\u0634 \u0639\u0627\u0631\u0641|\u0645\u0634\u0643\u0644\u0629|\u0645\u0634\u0643\u0644\u0647|\u0639\u0637\u0644|\u0641\u0627\u0635\u0644|\u0628\u064a\u0641\u0635\u0644|\u0642\u0627\u0637\u0639|\u0645\u0642\u0637\u0648\u0639|\u0627\u0646\u0642\u0637\u0627\u0639"
+    r"|\u0628\u0637\u064a\u0621|\u0628\u0637\u064a|\u0648\u0627\u0642\u0641|\u0628\u0627\u0638|\u0628\u0627\u064a\u0638|\u062a\u0639\u0628\u0627\u0646|\u0628\u064a\u0642\u0639|\u0628\u064a\u0647\u0646\u062c|\u063a\u0644\u0637|\u0627\u062a\u062e\u0635\u0645|\u0645\u062e\u0635\u0648\u0645|\u0645\u0634 \u0631\u0627\u0636\u064a",
+    re.IGNORECASE,
+)
+
+
+def wants_steps(category: Category, text: str) -> bool:
+    """Whether the customer reply carries a steps block at all.
+
+    The default is yes: a ticket that reports something is what the steps are for, and every
+    category but ``OTHER`` says what it reports. ``OTHER`` is the bucket for "we could not name
+    it", so there the customer's own words decide: a question that reports nothing broken gets an
+    answer and no list, which is what CD-3131 was (a question about the plans came back as a plain
+    answer with a steps list lifted out of the articles, under our own heading). A question that
+    also reports a fault keeps its steps: they are the answer.
+    """
+    if category is not Category.OTHER:
+        return True
+    text = text or ""
+    if not rules.asks_an_answerable_question(text):
+        return True
+    return bool(_FAULT_REPORT.search(text))
 
 
 #: What the reply says about a refund the records already support. One wording, used by the
@@ -708,6 +743,29 @@ class ResolutionAgent:
                     duration_ms=elapsed_ms(started),
                 )
 
+        # Nothing we hold answers this and nothing is broken: the customer gets the same sentence
+        # the portal's question route gives, instead of a reply written from the model's own
+        # knowledge. Skipped when a refund or a hand-over is already planned from the records.
+        if (
+            not evidence
+            and refund is None
+            and not policy_escalation
+            and not handed_over
+            and not wants_steps(classification.category, newest)
+        ):
+            return AgentResult(
+                ResolutionPlan(
+                    summary=f"{classification.category.value}: {classification.summary}",
+                    customer_reply=NO_ANSWER_AR if has_arabic(newest) else NO_ANSWER_EN,
+                    internal_notes=(
+                        "Nothing we hold answers this question: the customer is told we will not "
+                        "guess, and a person has to answer it."
+                    ),
+                    actions=actions,
+                ),
+                duration_ms=elapsed_ms(started),
+            )
+
         def offline(article_answer: str = "") -> ReplyDraft:
             lines = [
                 f"Hi {_first_name(context)},",
@@ -727,9 +785,11 @@ class ResolutionAgent:
                 )
             if article_answer:
                 lines.append(article_answer)
-            steps = steps_in_language(customer_safe_steps(diagnosis.customer_steps), "\n".join(lines))[
-                :MAX_REPLY_STEPS
-            ]
+            steps: list[str] = []
+            if wants_steps(classification.category, newest):
+                steps = steps_in_language(
+                    customer_safe_steps(diagnosis.customer_steps), "\n".join(lines)
+                )[:MAX_REPLY_STEPS]
             if steps:
                 numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
                 lines += ["", "Here is what we suggest:", *numbered]
@@ -770,7 +830,11 @@ class ResolutionAgent:
         # (CD-3123).
         reply_arabic = has_arabic(f"{subject}\n{body}")
         language = "Arabic" if reply_arabic else "English"
-        known = memory_facts(context)
+        # Our own runbook notes stay out of the reply prompt: they are written for the team ("check
+        # the line status on the OLT"), and handed to the reply model they come back to the
+        # customer as advice. Memory recorded them after every run, so this path stayed open after
+        # 0044 separated the two lists.
+        known = memory_facts(context, skip_kinds=("troubleshooting",))
         who = (
             f"Customer first name: {_first_name(context)}. "
             f"Category: {classification.category.value}."
@@ -783,7 +847,10 @@ class ResolutionAgent:
         # The playbook is written for the support team ("Submit any refund for human approval").
         # The reply prompt forbids our own work in the reply, but the model was handed those steps
         # as its material, so they could still reach the customer. Only the customer's steps go in.
-        steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.customer_steps))}."
+        # A question carries no steps, so it is handed none either: handed them, it writes them.
+        steps = ""
+        if wants_steps(classification.category, newest):
+            steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.customer_steps))}."
         money_fact = ""
         if refund and duplicate:
             charge_ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
@@ -844,9 +911,10 @@ class ResolutionAgent:
         # The customer's own steps only (0044). ``customer_safe_steps`` stays in front as a second
         # filter: the list is the model's, and a team step in it must still not reach the reply.
         intended = customer_safe_steps(diagnosis.customer_steps)
-        reply = shorten_reply(
-            _ground_response(drop_article_references(draft.customer_reply), intended)
-        )
+        reply = drop_article_references(draft.customer_reply)
+        if wants_steps(classification.category, newest):
+            reply = _ground_response(reply, intended)
+        reply = shorten_reply(reply)
         # After the length cap, so the sentence that carries the money facts is never the part cut.
         reply = _ensure_refund_statement(reply, duplicate)
 

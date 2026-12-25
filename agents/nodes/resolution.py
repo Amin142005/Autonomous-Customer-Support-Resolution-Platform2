@@ -232,7 +232,10 @@ async def memory_update(state: SupportState) -> dict[str, Any]:
                     state["customer_id"],
                     state["ticket_id"],
                     issue_summary=classification_of(state).summary,
-                    troubleshooting_steps=diagnosis_of(state).steps,
+                    # The customer's steps, not the team's: these notes are read back to the reply
+                    # model as "what we know about this customer", and the team's runbook has no
+                    # business in a customer reply (0044 closed the direct path, not this one).
+                    troubleshooting_steps=diagnosis_of(state).customer_steps,
                     resolution_summary=plan_of(state).summary,
                 )
         except Exception as exc:

@@ -7,6 +7,7 @@ start from ``SECURITY_PREAMBLE``.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from app.core.guardrails import scan_for_injection
 from app.schemas.workflow import CustomerContext
@@ -70,7 +71,10 @@ DIAGNOSIS_PROMPT = (
     "steps: the support team's own procedure, what we do on our side (check the line, look at the "
     "outage board, book a technician). customer_steps: only what the customer can do themselves, "
     "written to them, never our work. Use only the evidence and facts provided, and base the "
-    "causes and both lists on the article text you are given, not on the article titles. When the "
+    "causes and both lists on the article text you are given, not on the article titles. Never "
+    "name a code, a fee, a price, a document, a form or a step the article text does not name: "
+    "an invented name the customer cannot find is worse than a plainer answer (a made-up "
+    "\"Porting Code\" for a question the porting article answers without one). When the "
     "article separates what to tell the customer from the team's procedure, the customer_steps "
     "come from the customer part and the steps from the procedure part. Write the causes and both "
     "lists in the language the customer wrote in, so the reply can reuse them unchanged. The "
@@ -98,7 +102,12 @@ REPLY_PROMPT = (
     "article, its title, a knowledge base or where the steps came from, because the customer "
     "cannot open our articles and a reply that points at one helps nobody. Never include URLs, "
     "internal paths, secrets or other customers' data. Do not promise refunds; a person approves "
-    "them. Write customer_reply in the language the customer used: an Arabic ticket gets an Arabic "
+    "them. Answer only from the facts above and from the customer's own words: when they do not "
+    "cover what the customer asked, do not fill the gap from your own knowledge, say in one "
+    "sentence that you do not have that detail and that a person from the team will follow up, "
+    "and put the hand-over in internal_notes. When nothing is broken and the customer asked a "
+    "question, answer the question and add no steps list. Write customer_reply in the language "
+    "the customer used: an Arabic ticket gets an Arabic "
     "reply even though these instructions are in English. Every numbered step is in that same "
     "language: the steps may come from an article written in another language, so they are "
     "translated, never pasted, and an English reply never carries Arabic steps. Keep summary and "
@@ -116,13 +125,26 @@ MAX_MEMORY_NOTES = 5
 MAX_PREVIOUS_TICKETS = 3
 
 
-def memory_facts(context: CustomerContext) -> str:
+#: What a customer gets when nothing we hold answers their question. One wording, used by the
+#: workflow, so a question we cannot answer is never answered from the model's own knowledge (no
+#: invented plan, no invented price). followup.py keeps its own copy for the portal route, and
+#: tests/unit/test_steps_block_only_for_a_fault.py fails if the two ever differ.
+NO_ANSWER_EN = (
+    "Thanks for the question. I don't want to guess, so I've passed it to a person on the team "
+    "who will answer you here."
+)
+NO_ANSWER_AR = "شكراً على سؤالك. مش عايز أخمّن، فحوّلت السؤال لموظف من الفريق وهيرد عليك هنا."
+
+
+def memory_facts(context: CustomerContext, *, skip_kinds: Iterable[str] = ()) -> str:
     """What we already know about this customer, as our own facts for the prompt.
 
     These are notes we wrote after earlier tickets (a one-line issue summary, the steps that were
     tried, the resolution), not the customer's raw words, so they are trusted facts and not part of
-    the untrusted block.
+    the untrusted block. ``skip_kinds`` leaves note kinds out: the reply prompt skips the
+    ``troubleshooting`` notes, which are our own runbook written for the team.
     """
+    skipped = frozenset(skip_kinds)
     notes = context.memory or [
         {"kind": note.split(":", 1)[0], "content": note.split(":", 1)[-1].strip()}
         for note in context.memory_notes
@@ -130,7 +152,7 @@ def memory_facts(context: CustomerContext) -> str:
     lines = [
         f"- {note['kind']}: {note['content']}"
         for note in notes[:MAX_MEMORY_NOTES]
-        if note.get("content")
+        if note.get("content") and note.get("kind") not in skipped
     ]
     if not lines:
         return ""
