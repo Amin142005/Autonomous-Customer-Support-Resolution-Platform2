@@ -12,6 +12,7 @@ from app.repositories import (
 )
 from app.tools.base import tool_session
 from integrations.factory import get_billing
+from rag.relevance import keep_relevant
 from rag.retriever import retrieve
 
 
@@ -106,6 +107,10 @@ async def list_recent_charges(
 async def search_docs(query: str, category: str | None = None, top_k: int = 3) -> dict[str, Any]:
     """Search the knowledge base (semantic plus keyword) and return cited evidence."""
     evidence = await retrieve(query, category_hint=category, top_k=max(1, min(top_k, 10)))
+    # An article that is not about what the customer wrote is not evidence: the reply would be built
+    # on it (CD-3131: a question about the plans came back with steps from the sign-in article).
+    # Word overlap first, one small model call only when that says nothing.
+    evidence = await keep_relevant(query, evidence)
     return {"evidence": [item.to_dict() for item in evidence]}
 
 

@@ -20,6 +20,7 @@ from agents.nodes.common import (
     dump,
     evidence_of,
     finish,
+    latest_customer_message,
     plan_of,
     severity_of,
     ticket_body,
@@ -84,6 +85,10 @@ async def resolution_planning(state: SupportState) -> dict[str, Any]:
             )
             is not None,
             newest_customer_text=customer_text(state),
+            # The language of the reply is the language of the newest message (0046's rule): the
+            # subject and the opening message are the ticket as it was opened, not what the
+            # customer just wrote.
+            language_text=latest_customer_message(state) or None,
         )
         await tracer.llm(PLANNING, result.usage, result.duration_ms, "resolution plan")
     return finish(PLANNING, {"resolution_plan": dump(result.output)}, result.usage)

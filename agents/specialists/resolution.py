@@ -689,6 +689,7 @@ class ResolutionAgent:
         refund_already_requested: bool = False,
         policy_escalation: bool = False,
         newest_customer_text: str | None = None,
+        language_text: str | None = None,
     ) -> AgentResult[ResolutionPlan]:
         started = time.perf_counter()
         text = f"{subject}\n{body}"
@@ -828,7 +829,10 @@ class ResolutionAgent:
         # The reply language is a fact too, read from the ticket itself: left to the model it
         # mirrored the Arabic steps it was handed and answered an English ticket in Arabic
         # (CD-3123).
-        reply_arabic = has_arabic(f"{subject}\n{body}")
+        # The reply follows the customer's newest message, not the ticket as it was opened (0030's
+        # rule, applied where the reply is written): an English question inside an Arabic ticket
+        # used to be answered in Arabic, because the subject and the opening message are Arabic.
+        reply_arabic = has_arabic(language_text or f"{subject}\n{body}")
         language = "Arabic" if reply_arabic else "English"
         # Our own runbook notes stay out of the reply prompt: they are written for the team ("check
         # the line status on the OLT"), and handed to the reply model they come back to the

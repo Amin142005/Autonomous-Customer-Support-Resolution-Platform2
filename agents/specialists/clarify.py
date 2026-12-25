@@ -33,7 +33,8 @@ from pydantic import BaseModel
 
 from agents import rules
 from agents.prompts import build_system, build_user
-from rag.text import has_arabic, tokenize
+from rag import relevance
+from rag.text import has_arabic
 
 DETAIL_PROMPT = (
     "Task: decide whether the customer's message says enough about what happened for the support "
@@ -165,9 +166,10 @@ class DetailRead(BaseModel):
 #: A message must share at least this many content words with an article to count as covered by it.
 #: Two words that only name a topic ("مشكلة", "فلوس") can never reach this, which is the point: they
 #: do not say which article fits. Measured on the demo data: every vague probe shares one word at
-#: most, and the three cases that were questioned by mistake share two or three.
-MIN_SHARED_TOKENS = 2
-MIN_COVER_RATIO = 0.35
+#: most, and the three cases that were questioned by mistake share two or three. The numbers live in
+#: ``rag.relevance`` because the retrieval gate asks the same question about every search.
+MIN_SHARED_TOKENS = relevance.MIN_SHARED_TOKENS
+MIN_COVER_RATIO = relevance.MIN_COVER_RATIO
 
 
 def article_covers(text: str, evidence: Sequence[EvidenceItem]) -> bool:
@@ -178,15 +180,7 @@ def article_covers(text: str, evidence: Sequence[EvidenceItem]) -> bool:
     provider. Word overlap with the article's title and snippet says the article is on the subject
     the customer wrote about, which is what makes answering it not a guess.
     """
-    terms = set(tokenize(text))
-    if len(terms) < MIN_SHARED_TOKENS:
-        return False
-    for item in list(evidence)[:3]:
-        article = set(tokenize(f"{item.title} {item.snippet}"))
-        shared = terms & article
-        if len(shared) >= MIN_SHARED_TOKENS and len(shared) / len(terms) >= MIN_COVER_RATIO:
-            return True
-    return False
+    return any(relevance.covers(text, item.title, item.snippet) for item in list(evidence)[:3])
 
 
 #: The sign-off and everything under it ("Best regards," and the company line). DOTALL on purpose:
