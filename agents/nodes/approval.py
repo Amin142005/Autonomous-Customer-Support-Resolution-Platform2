@@ -56,6 +56,21 @@ async def human_approval(state: SupportState) -> dict[str, Any]:
     return finish(APPROVAL, {"approval_status": status, "approval_note": note})
 
 
+def _escalation_acknowledgement_for(state: SupportState) -> str:
+    """The hand-over message, built from our own fields (the same one the service sends)."""
+    from agents.nodes.common import latest_customer_message
+    from agents.specialists.resolution import escalation_acknowledgement
+    from rag.text import has_arabic
+
+    customer = (state.get("customer_context") or {}).get("customer") or {}
+    name = (customer.get("name") or "").strip()
+    newest = (latest_customer_message(state) or "").strip() or (state.get("body") or "")
+    return escalation_acknowledgement(
+        first_name=name.split()[0] if name else None,
+        arabic=has_arabic(newest),
+    )
+
+
 def _decision_for(state: SupportState) -> EscalationDecision:
     if state.get("approval_status") == REJECTED:
         note = (state.get("approval_note") or "").strip()
@@ -121,7 +136,10 @@ async def escalation(state: SupportState) -> dict[str, Any]:
         "escalation_team": decision.team,
         "escalation_reason": decision.reason,
         "escalation_id": escalation_id,
-        "final_response": plan_of(state).customer_reply,
+        # 0068: the draft the resolution agent wrote is not the message the customer gets. On an
+        # escalation the only customer-facing text is the hand-over acknowledgement, and the draft
+        # must not sit in final_response for another send path to pick up.
+        "final_response": _escalation_acknowledgement_for(state),
     }
     if errors:
         update["errors"] = errors

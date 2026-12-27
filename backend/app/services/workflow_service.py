@@ -266,6 +266,21 @@ def _escalation_acknowledgement(state: dict[str, Any]) -> str:
     )
 
 
+def outbound_customer_message(state: dict[str, Any]) -> str:
+    """What the customer may actually receive. The escalation decision gates the draft.
+
+    The escalation agent is not advisory: when it matches, whatever the resolution agent drafted is
+    discarded here, and the only message that can leave is the hand-over acknowledgement. This is
+    the one place that decides, so a second send path cannot bypass it (0068). Returns "" when
+    nothing may be sent (a run still waiting on a human, or auto-send turned off).
+    """
+    if state.get("escalation_required"):
+        return _escalation_acknowledgement(state)
+    if state.get("approval_status") not in _AUTO_SENDABLE_APPROVAL:
+        return ""
+    return state.get("final_response") or ""
+
+
 async def _auto_send_reply(state: dict[str, Any]) -> None:
     """Post the AI's reply to the customer when a run finished without a human gate.
 
@@ -275,13 +290,7 @@ async def _auto_send_reply(state: dict[str, Any]) -> None:
     """
     if not get_settings().auto_send_replies:
         return
-    ticket_id = state.get("ticket_id") or ""
-    if state.get("escalation_required"):
-        await post_ai_message(ticket_id, _escalation_acknowledgement(state))
-        return
-    if state.get("approval_status") not in _AUTO_SENDABLE_APPROVAL:
-        return
-    await post_ai_message(ticket_id, state.get("final_response") or "")
+    await post_ai_message(state.get("ticket_id") or "", outbound_customer_message(state))
 
 
 async def post_ai_message(ticket_id: str, body: str) -> bool:

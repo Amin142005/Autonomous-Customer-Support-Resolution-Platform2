@@ -396,8 +396,13 @@ def test_an_escalated_run_tells_the_customer_a_person_has_it(client, agent_heade
     assert len(replies) == 1
     assert "specialist team" in replies[0]["body"]
     # The drafted reply is not what the customer gets: it can answer a problem the ticket is no
-    # longer about, and the reply prompt keeps our hand-over out of it.
-    assert replies[0]["body"] != state["final_response"]
+    # longer about, and the reply prompt keeps our hand-over out of it. Since 0068 the draft is not
+    # parked in final_response either - what the state calls the final response is exactly what the
+    # customer received, and the resolution plan's draft is neither.
+    assert replies[0]["body"] == state["final_response"]
+    # Nothing of a troubleshooting answer reaches the customer: no steps block, no article advice.
+    assert "Here is what we suggest" not in replies[0]["body"]
+    assert "1." not in replies[0]["body"]
 
 
 def test_a_second_run_on_the_same_ticket_plans_no_second_refund(client, agent_headers):

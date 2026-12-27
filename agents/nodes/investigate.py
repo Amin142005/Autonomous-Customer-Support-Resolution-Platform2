@@ -11,6 +11,7 @@ from agents.nodes.common import (
     dump,
     evidence_of,
     finish,
+    latest_customer_message,
     ticket_body,
     tracer_for,
 )
@@ -33,8 +34,14 @@ async def customer_context(state: SupportState) -> dict[str, Any]:
 async def knowledge_retrieval(state: SupportState) -> dict[str, Any]:
     tracer = tracer_for(state)
     async with tracer.node(KNOWLEDGE):
+        # 0068: the article is the one for the message the customer just wrote. Searching the whole
+        # thread let the opening message decide the article, so a follow-up ("the cable speed is
+        # below 70%") was answered from the article the ticket opened with - and its escalation
+        # policy was the wrong article's too.
+        newest = latest_customer_message(state)
+        body = f"{newest}\n\n{state['body']}" if newest else ticket_body(state)
         result = await KnowledgeAgent().run(
-            state["subject"], ticket_body(state), category_of(state).value
+            state["subject"], body, category_of(state).value
         )
         await tracer.tool_calls(KNOWLEDGE, result.tool_calls)
     return finish(
