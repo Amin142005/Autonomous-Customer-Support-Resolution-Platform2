@@ -9,20 +9,94 @@
 
 from __future__ import annotations
 
+import re
 import time
 
 from app.core.llm import call_structured
 from app.schemas.common import Severity
-from app.schemas.workflow import EscalationDecision, ToolCallRecord
+from app.schemas.workflow import EscalationDecision, EvidenceItem, ToolCallRecord
 from app.tools import ToolRegistry
 
 from agents import rules
 from agents.prompts import ESCALATION_PROMPT, build_system, build_user
-from agents.specialists.base import AgentResult, elapsed_ms, run_tool
+from agents.specialists.base import AgentResult, elapsed_ms, excerpt_facts, run_tool
 
 LOW_CONFIDENCE = 0.5
 DEFAULT_TEAM = "support_leads"
 SERIOUS = (Severity.HIGH, Severity.CRITICAL)
+
+#: How many passages the escalation decision reads. The article's own "when to contact support"
+#: section is one of them, and it is the only place a condition such as "cable speed below 70% of
+#: the plan is a line fault" is written down.
+MAX_ESCALATION_PASSAGES = 6
+#: How sure the model has to be to escalate on the article's own condition.
+ARTICLE_CONFIDENCE = 0.6
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+#: The heading an article uses for "when does this go to a person". Matched on the heading, not on
+#: the body, so a new condition can be added to an article with no code change.
+_ESCALATION_HEADING = re.compile(
+    # Written as the folded heading spells it (ة -> ه, ى -> ي, أ إ -> ا), because the heading is
+    # folded before it is matched: "إمتى يتصعّد لموظف" arrives as "امتي يتصعد لموظف".
+    r"when to escalate|when to contact|contact support|escalat"
+    r"|امتي بتتصل بالدعم|امتي يتصعد|امتي تصعد|امتي بنصعد|تصعيد|تصعد|بتتصل بالدعم",
+    re.IGNORECASE,
+)
+_AR_DIACRITICS = re.compile(r"[\u064b-\u0652\u0670]")
+_HEADING_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ّ": ""})
+
+
+def _fold_heading(text: str) -> str:
+    return _AR_DIACRITICS.sub("", (text or "")).translate(_HEADING_FOLD).lower()
+
+
+def escalation_policy(evidence: list[EvidenceItem] | None) -> str:
+    """The article's own escalation section, or "" when the evidence carries none.
+
+    This is the mechanism: the conditions live in the article ("### امتى بتتصل بالدعم"), so a
+    condition added to an article reaches the decision without touching this file. The rules in
+    ``agents/rules.py`` are only the safety net for a model that says nothing at all.
+    """
+    sections = [
+        item.snippet.strip()
+        for item in evidence or []
+        if _ESCALATION_HEADING.search(_fold_heading(item.heading)) and item.snippet.strip()
+    ]
+    return "\n".join(dict.fromkeys(sections))
+
+
+#: The teams an article names in words. This maps a display name to the id the escalation record
+#: uses; it is not a list of conditions, so a new condition needs no change here.
+_TEAM_NAMES = {
+    "فريق الشبكة": "network_team",
+    "شبكة": "network_team",
+    "network team": "network_team",
+    "فريق الفواتير": "billing_disputes",
+    "billing team": "billing_disputes",
+    "فريق الأمن": "security_response",
+    "security team": "security_response",
+}
+
+
+def team_id(name: str | None) -> str | None:
+    """The team id for the name a passage or the model used, or the name unchanged."""
+    if not name:
+        return None
+    cleaned = name.strip()
+    return _TEAM_NAMES.get(cleaned) or _TEAM_NAMES.get(cleaned.lower()) or cleaned
+
+
+def _quotes_a_passage(reason: str, passages: list[str]) -> bool:
+    """True when the model's reason repeats three consecutive words of a passage.
+
+    Used when the evidence carries no escalation policy: the guard against a vague model
+    escalation stays, and the model has to say which passage it is acting on.
+    """
+    words = _WORD.findall((reason or "").lower())
+    if len(words) < 3:
+        return False
+    haystack = " ".join(" ".join(_WORD.findall(passage.lower())) for passage in passages)
+    return any(" ".join(words[i : i + 3]) in haystack for i in range(len(words) - 2))
 
 
 class EscalationAgent:
@@ -32,9 +106,25 @@ class EscalationAgent:
         body: str,
         plan_name: str | None = None,
         severity: Severity = Severity.MEDIUM,
+        evidence: list[EvidenceItem] | None = None,
     ) -> AgentResult[EscalationDecision]:
         started = time.perf_counter()
         policy = rules.rule_escalation(f"{subject}\n{body}", plan_name)
+        passages = excerpt_facts(
+            [item.model_dump() for item in evidence or []], limit=MAX_ESCALATION_PASSAGES
+        )
+        article_policy = escalation_policy(evidence)
+        facts = f"Severity: {severity.value}. Plan: {plan_name}."
+        if article_policy:
+            facts += (
+                "\nEscalation policy from the article the customer's message is about. Any "
+                "situation below that matches the customer's message must be escalated to the "
+                "team it names:\n" + article_policy
+            )
+        if passages:
+            facts += (
+                "\nKnowledge-base passages for this ticket:\n" + "\n".join(passages)
+            )
 
         def offline() -> EscalationDecision:
             # Offline the model never volunteers an escalation: rules are the only trigger.
@@ -43,7 +133,7 @@ class EscalationAgent:
         result = await call_structured(
             EscalationDecision,
             system=build_system(ESCALATION_PROMPT),
-            user=build_user(subject, body, f"Severity: {severity.value}. Plan: {plan_name}."),
+            user=build_user(subject, body, facts),
             offline=offline,
             agent="escalation",
         )
@@ -52,12 +142,42 @@ class EscalationAgent:
         if policy:
             decision = EscalationDecision(
                 escalation_required=True,
-                team=policy.team,
+                team=team_id(policy.team) or policy.team,
                 reason=policy.reason,
                 severity=policy.severity,
                 policy_matched=True,
                 rule_ids=list(policy.rule_ids),
                 confidence=1.0,
+            )
+        elif (
+            model.escalation_required
+            and article_policy
+            and model.confidence >= ARTICLE_CONFIDENCE
+        ):
+            # 0067: the article states the condition and the model matched it. The conditions come
+            # from the article, so a new one needs no code change; rules.py is only the safety net
+            # for a model that says nothing.
+            decision = model.model_copy(
+                update={
+                    "team": team_id(model.team) or DEFAULT_TEAM,
+                    "severity": severity,
+                    "policy_matched": False,
+                    "reason": model.reason
+                    or "The article's escalation conditions cover this case",
+                }
+            )
+        elif (
+            model.escalation_required
+            and passages
+            and model.confidence >= ARTICLE_CONFIDENCE
+            and _quotes_a_passage(model.reason, passages)
+        ):
+            decision = model.model_copy(
+                update={
+                    "team": team_id(model.team) or DEFAULT_TEAM,
+                    "severity": severity,
+                    "policy_matched": False,
+                }
             )
         elif model.escalation_required and severity in SERIOUS and model.confidence < LOW_CONFIDENCE:
             decision = model.model_copy(

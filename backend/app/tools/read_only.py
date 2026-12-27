@@ -150,6 +150,7 @@ async def _whole_best_article(
                 score=best.score,
                 url=best.url,
                 article_id=chunk.article_id,
+                heading=chunk.heading,
             )
             for chunk in chosen
         ),

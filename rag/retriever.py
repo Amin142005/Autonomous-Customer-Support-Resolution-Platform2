@@ -49,6 +49,9 @@ class Evidence:
     score: float
     url: str
     article_id: str
+    #: The section heading the chunk came from. It is how a caller finds a particular section of an
+    #: article without pattern-matching its body (the escalation policy, for one).
+    heading: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -132,6 +135,7 @@ def _evidence(chunk: Chunk, score: float) -> Evidence:
         score=round(score, 4),
         url=f"/knowledge/{chunk.article_id}",
         article_id=chunk.article_id,
+        heading=chunk.heading,
     )
 
 

@@ -93,6 +93,7 @@ class EvidenceItem(BaseModel):
     score: float
     url: str
     article_id: str
+    heading: str = ""  # the section the chunk came from, e.g. "امتى بتتصل بالدعم"
 
 
 class PreviousCase(BaseModel):

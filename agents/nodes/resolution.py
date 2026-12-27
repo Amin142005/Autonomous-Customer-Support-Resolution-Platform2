@@ -8,7 +8,7 @@ from typing import Any
 from app.core import database
 from app.repositories import ApprovalRepository, CustomerRepository, ResolutionActionRepository
 from app.schemas.common import ActionStatus, ApprovalStatus
-from app.schemas.workflow import ToolCallRecord
+from app.schemas.workflow import EvidenceItem, ToolCallRecord
 from app.tools import get_registry
 
 from agents import rules
@@ -100,7 +100,12 @@ async def risk_check(state: SupportState) -> dict[str, Any]:
     async with tracer.node(RISK):
         severity = severity_of(state)
         result = await EscalationAgent().run(
-            state["subject"], ticket_body(state), state.get("plan_name"), severity
+            state["subject"],
+            ticket_body(state),
+            state.get("plan_name"),
+            severity,
+            # 0067: the article's own escalation conditions go with the decision.
+            evidence=[EvidenceItem(**item) for item in state.get("evidence") or []],
         )
         await tracer.llm(RISK, result.usage, result.duration_ms, "escalation judgement")
         decision = result.output

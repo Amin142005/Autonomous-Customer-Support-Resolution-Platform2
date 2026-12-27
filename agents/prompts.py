@@ -122,7 +122,12 @@ REPLY_PROMPT = (
 )
 ESCALATION_PROMPT = (
     "Task: decide whether a person on another team must take over this ticket. Escalate only "
-    "when you are sure; give the team, a one-sentence reason and your confidence from 0 to 1."
+    "when you are sure; give the team, a one-sentence reason and your confidence from 0 to 1. "
+    "When an escalation policy from the article is provided, it lists the situations that go to a "
+    "person: if the customer's message matches one of those situations, escalate, and name the "
+    "team that situation names (فريق الشبكة is the network team). Those situations are not advice "
+    "to the customer and not a cause - they are the rule for handing the case over. When no policy "
+    "is provided, escalate only on a passage you can point at, and say which one."
 )
 
 
