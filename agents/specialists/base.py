@@ -55,14 +55,18 @@ def elapsed_ms(started: float) -> int:
 MAX_EXCERPTS = 3
 MAX_EXCERPT_CHARS = 400
 
-#: How many of them the *reply* reads. The third passage is what the reply blended into its answer:
-#: "How much is extra data?" came back with a payment walkthrough lifted from the third article
-#: (CD-3132). The diagnosis and the citations keep all three; only the customer-facing reply is cut.
-MAX_REPLY_PASSAGES = 2
+#: How many of them the *reply* reads. A reply that carries steps reads its best article whole (its
+#: sections are short and the steps live in one of them); a question with no steps reads one
+#: passage. This is the safety cap on the first case, not the rule.
+MAX_REPLY_PASSAGES = 6
 
 
 def excerpt_facts(
-    items: list[dict], *, mark_best: bool = False, limit: int | None = None
+    items: list[dict],
+    *,
+    mark_best: bool = False,
+    limit: int | None = None,
+    same_article: bool = False,
 ) -> list[str]:
     """One line per passage: the article title and the start of the snippet, nothing else.
 
@@ -76,7 +80,12 @@ def excerpt_facts(
     the model blended them (CD-3132: a price question answered with another article's payment
     steps). The label is on the first passage only; the follow-up path leaves it off.
     ``limit`` caps how many passages this prompt reads; the reply passes ``MAX_REPLY_PASSAGES``.
+    ``same_article`` keeps only the sections of the best-ranked article: a troubleshooting article
+    holds its steps in a section of their own, and a fixed number of passages could drop them.
     """
+    if same_article and items:
+        best_article = items[0].get("article_id")
+        items = [item for item in items if item.get("article_id") == best_article]
     lines: list[str] = []
     for position, item in enumerate(items[: MAX_EXCERPTS if limit is None else limit], start=1):
         snippet = " ".join((item.get("snippet") or "").split())

@@ -13,7 +13,9 @@ from app.repositories import (
 from app.tools.base import tool_session
 from integrations.factory import get_billing
 from rag.relevance import keep_relevant
-from rag.retriever import retrieve
+from rag.retriever import Evidence, retrieve
+from rag.text import has_arabic
+from rag.vector_store import get_vector_store
 
 
 def _iso(value: Any) -> str | None:
@@ -103,6 +105,58 @@ async def list_recent_charges(
     return {"charges": charges}
 
 
+#: How many sections of the best article travel with it. The articles are short (the longest
+#: section in the demo knowledge base is 425 characters), so a whole article is a few hundred
+#: characters, not a page.
+MAX_ARTICLE_SECTIONS = 6
+
+
+async def _whole_best_article(
+    evidence: list[Evidence], store: Any | None = None
+) -> list[Evidence]:
+    """The best article in full, then the best chunk of every other article.
+
+    Retrieval ranks one chunk per article, and a chunk is one section. A troubleshooting article
+    keeps its steps in a section of their own ("خطوات الحل بالترتيب"), so the ranked chunk can be
+    the problem statement with the fix left behind: the customer got "لا تتوفر لدينا تفاصيل محددة"
+    for a porting ticket whose article listed the five steps to fix it. The best article therefore
+    travels whole; the runners-up stay one chunk each, so a second article can still answer but
+    cannot push the steps out of the prompt.
+    """
+    if not evidence:
+        return evidence
+    best = evidence[0]
+    try:
+        chunks = await (store or get_vector_store()).list_chunks()
+    except Exception:  # a store that cannot list chunks must not fail the search
+        return evidence
+    siblings = sorted(
+        (chunk for chunk in chunks if chunk.article_id == best.article_id),
+        key=lambda chunk: chunk.ordinal,
+    )
+    if len(siblings) <= 1:
+        return evidence
+    # One language per prompt: an Arabic question gets the Arabic sections, not both scripts.
+    arabic = has_arabic(best.snippet)
+    same_language = [chunk for chunk in siblings if has_arabic(chunk.content) == arabic]
+    chosen = (same_language or siblings)[:MAX_ARTICLE_SECTIONS]
+    return [
+        *(
+            Evidence(
+                id=chunk.id,
+                title=chunk.title,
+                source=chunk.source,
+                snippet=chunk.content,
+                score=best.score,
+                url=best.url,
+                article_id=chunk.article_id,
+            )
+            for chunk in chosen
+        ),
+        *evidence[1:],
+    ]
+
+
 @tool
 async def search_docs(query: str, category: str | None = None, top_k: int = 3) -> dict[str, Any]:
     """Search the knowledge base (semantic plus keyword) and return cited evidence."""
@@ -111,7 +165,9 @@ async def search_docs(query: str, category: str | None = None, top_k: int = 3) -
     # on it (CD-3131: a question about the plans came back with steps from the sign-in article).
     # Word overlap first, one small model call only when that says nothing.
     evidence = await keep_relevant(query, evidence)
-    return {"evidence": [item.to_dict() for item in evidence]}
+    # The article that survives is returned whole: its steps are a section of their own, and
+    # retrieval ranks one section per article (0066).
+    return {"evidence": [item.to_dict() for item in await _whole_best_article(evidence)]}
 
 
 @tool

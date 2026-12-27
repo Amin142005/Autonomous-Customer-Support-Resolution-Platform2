@@ -868,8 +868,9 @@ class ResolutionAgent:
         # The reply prompt forbids our own work in the reply, but the model was handed those steps
         # as its material, so they could still reach the customer. Only the customer's steps go in.
         # A question carries no steps, so it is handed none either: handed them, it writes them.
+        needs_steps = wants_steps(classification.category, newest)
         steps = ""
-        if wants_steps(classification.category, newest):
+        if needs_steps:
             steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.customer_steps))}."
         money_fact = ""
         if refund and duplicate:
@@ -889,10 +890,15 @@ class ResolutionAgent:
         # 0052: the passages the customer's message is about. Without them the reply had the steps
         # and nothing else, so a question the article answers ("how long does porting take?") had
         # no answer available and the model asked the customer instead of telling them.
+        # A reply that carries steps reads its best article whole: the steps live in a section of
+        # their own, and a fixed number of passages dropped them (the porting ticket answered "we
+        # have no details" while the article listed the five steps). A question with no steps
+        # reads one passage, which is what keeps a price answer from carrying the next article.
         passages = excerpt_facts(
             [item.model_dump() for item in evidence],
             mark_best=True,
-            limit=MAX_REPLY_PASSAGES,
+            same_article=needs_steps,
+            limit=MAX_REPLY_PASSAGES if needs_steps else 1,
         )
         knowledge = (
             "Knowledge-base passages that answer what the customer wrote (answer from these, never "
@@ -936,7 +942,7 @@ class ResolutionAgent:
         # filter: the list is the model's, and a team step in it must still not reach the reply.
         intended = customer_safe_steps(diagnosis.customer_steps)
         reply = drop_article_references(draft.customer_reply)
-        if wants_steps(classification.category, newest):
+        if needs_steps:
             reply = _ground_response(reply, intended)
         reply = shorten_reply(reply)
         # After the length cap, so the sentence that carries the money facts is never the part cut.

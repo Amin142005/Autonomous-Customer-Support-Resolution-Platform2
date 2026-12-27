@@ -65,7 +65,8 @@ EVIDENCE = [
 def test_the_pipeline_still_retrieves_three_articles():
     """Recall and the citation/grounding bars are measured at three; two lost two demo tickets."""
     assert TOP_K_EVIDENCE == 3
-    assert base_module.MAX_REPLY_PASSAGES == 2
+    # The reply's passage count is a safety cap now, not the rule (see the article-expansion tests).
+    assert base_module.MAX_REPLY_PASSAGES == 6
 
 
 async def test_the_knowledge_agent_requests_the_configured_number(monkeypatch):
@@ -81,7 +82,7 @@ async def test_the_knowledge_agent_requests_the_configured_number(monkeypatch):
     assert captured["args"]["top_k"] == TOP_K_EVIDENCE
 
 
-def test_the_reply_reads_two_passages():
+def test_a_reply_without_steps_reads_one_passage():
     third = EvidenceItem(
         id="ev-3",
         title="Fair usage policy",
@@ -93,15 +94,45 @@ def test_the_reply_reads_two_passages():
     )
     items = [item.model_dump() for item in [*EVIDENCE, third]]
 
-    reply_lines = base_module.excerpt_facts(
-        items, mark_best=True, limit=base_module.MAX_REPLY_PASSAGES
-    )
+    price_lines = base_module.excerpt_facts(items, mark_best=True, limit=1)
     default_lines = base_module.excerpt_facts(items)
 
-    assert len(reply_lines) == 2
-    assert all("Fair usage policy" not in line for line in reply_lines)
+    assert len(price_lines) == 1
+    assert "best match" in price_lines[0]
     # The diagnosis path keeps all three.
     assert len(default_lines) == 3
+
+
+def test_a_reply_with_steps_reads_its_best_article_only():
+    """The steps live in a section of their own, so the best article travels whole."""
+    third = EvidenceItem(
+        id="ev-3",
+        title="Fair usage policy",
+        source="kb://fair-usage-policy#policy",
+        snippet="After the quota ends, speed drops to 2 Mbps until renewal.",
+        score=0.2,
+        url="",
+        article_id="fair-usage-policy",
+    )
+    sibling = EvidenceItem(
+        id="ev-1b",
+        title="Mobile data top-up and rollover",
+        source="kb://mobile-data-topup-and-rollover#verification",
+        snippet="Check the bundle status before advising.",
+        score=0.9,
+        url="",
+        article_id="mobile-data-topup-and-rollover",
+    )
+    items = [item.model_dump() for item in [EVIDENCE[0], sibling, *EVIDENCE[1:], third]]
+
+    lines = base_module.excerpt_facts(
+        items, mark_best=True, same_article=True, limit=base_module.MAX_REPLY_PASSAGES
+    )
+
+    assert len(lines) == 2
+    assert "Check the bundle status" in lines[1]
+    assert all("How to read your bill" not in line for line in lines)
+    assert all("Fair usage policy" not in line for line in lines)
 
 
 # ---------------------------------------------------------------------------------------------
