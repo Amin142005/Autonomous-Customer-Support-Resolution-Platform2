@@ -55,21 +55,35 @@ def elapsed_ms(started: float) -> int:
 MAX_EXCERPTS = 3
 MAX_EXCERPT_CHARS = 400
 
+#: How many of them the *reply* reads. The third passage is what the reply blended into its answer:
+#: "How much is extra data?" came back with a payment walkthrough lifted from the third article
+#: (CD-3132). The diagnosis and the citations keep all three; only the customer-facing reply is cut.
+MAX_REPLY_PASSAGES = 2
 
-def excerpt_facts(items: list[dict]) -> list[str]:
+
+def excerpt_facts(
+    items: list[dict], *, mark_best: bool = False, limit: int | None = None
+) -> list[str]:
     """One line per passage: the article title and the start of the snippet, nothing else.
 
     The reply must never name the article, so the title is only there to tell the model which
     subject the passage is about; the snippet is what it can actually answer from. Both the
     follow-up path (0043) and the reply path (0052) read their passages through this function, so
     a passage is trimmed the same way wherever it is used.
+
+    ``mark_best`` labels the first passage as the best match. Evidence arrives ranked, and the
+    reply path was handed three passages with nothing saying which one answered the question, so
+    the model blended them (CD-3132: a price question answered with another article's payment
+    steps). The label is on the first passage only; the follow-up path leaves it off.
+    ``limit`` caps how many passages this prompt reads; the reply passes ``MAX_REPLY_PASSAGES``.
     """
     lines: list[str] = []
-    for item in items[:MAX_EXCERPTS]:
+    for position, item in enumerate(items[: MAX_EXCERPTS if limit is None else limit], start=1):
         snippet = " ".join((item.get("snippet") or "").split())
         if not snippet:
             continue
         title = " ".join((item.get("title") or "").split())
         text = snippet[:MAX_EXCERPT_CHARS]
-        lines.append(f"- {title}: {text}" if title else f"- {text}")
+        label = "(best match) " if mark_best and position == 1 else ""
+        lines.append(f"- {label}{title}: {text}" if title else f"- {label}{text}")
     return lines

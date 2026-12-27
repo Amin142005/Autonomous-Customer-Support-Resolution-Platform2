@@ -154,8 +154,11 @@ async def test_the_heading_speaks_to_the_customer():
 
 def test_the_rule_reads_the_category_and_the_words():
     # A category that says what is wrong keeps its steps, even when it is phrased as a question.
-    assert wants_steps(Category.BILLING, "عايز أعرف فاتورتي كام")
+    assert wants_steps(Category.BILLING, "الفاتورة اتخصمت مرتين، أعمل ايه؟")
     assert wants_steps(Category.FEATURE_REQUEST, "Any chance you could add a dark mode?")
+    # A question that asks for one fact gets the answer and no list, whatever its category
+    # (CD-3132: "How much is extra data?" came back with a payment walkthrough).
+    assert not wants_steps(Category.BILLING, "عايز أعرف فاتورتي كام")
     # OTHER is the bucket for "we could not name it": there the words decide.
     assert wants_steps(Category.OTHER, "النت قاطع من الصبح")
     assert wants_steps(Category.OTHER, "الشبكة مش شغالة عندي")

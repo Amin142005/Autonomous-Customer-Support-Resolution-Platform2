@@ -14,6 +14,11 @@ from app.tools import ToolRegistry
 from agents.specialists.base import AgentResult, elapsed_ms, run_tool
 from rag.text import tokenize
 
+#: How many articles the specialists see. Three, because retrieval recall and the citation and
+#: grounding bars are measured at three (hit@3 97% on the retrieval eval, and two demo tickets lose
+#: their steps at two: the erasure request and the disputed charge). What the *reply* is allowed to
+#: read is capped separately, in ``base.MAX_REPLY_PASSAGES``: a third article in the reply prompt is
+#: what the reply blended in (CD-3132).
 TOP_K_EVIDENCE = 3
 TOP_K_CASES = 3
 SAME_CATEGORY_BONUS = 0.1

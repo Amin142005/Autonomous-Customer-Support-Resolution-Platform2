@@ -208,6 +208,43 @@ def asks_an_answerable_question(text: str) -> bool:
     return not bool(_HELP_REQUEST.search(prepared) or _HELP_REQUEST.search(folded))
 
 
+#: A question that asks what something costs. The answer is one sentence out of the article, so a
+#: numbered walkthrough under it is padding, not help (CD-3132).
+#: "Charge" on its own is not here: "unauthorised charge, we are disputing it with our bank" is a
+#: dispute that needs its steps, and the noun alone made it read as a price question (CD-1011).
+_ASKS_FOR_A_PRICE = re.compile(
+    r"\bhow much\b"
+    r"|\bwhat(?:'s| is) the (?:price|cost|fee|charge)\b"
+    r"|\b(?:price|prices|cost|costs|fee|fees)\b"
+    # Arabic words are matched whole (with or without the article), so "الكاميرات" (cameras) is
+    # not read as "كام" (how much).
+    r"|(?<!\w)(?:ال)?(?:بكام|كام|سعر|سعرها|سعره|اسعار|تكلفه|تكلفة|رسوم)(?!\w)",
+    re.IGNORECASE,
+)
+
+#: A duration or a date is asked the same way but answered differently: "الانتقال بياخد قد ايه؟" is
+#: answered by the article's own steps ("من ٣ لـ٥ أيام عمل"), so those keep their steps (0052).
+_ASKS_FOR_A_TIME = re.compile(
+    r"\bhow long\b|\bhow many (?:days?|hours?|minutes?)\b|\bwhat time\b"
+    r"|\bwhen (?:does|do|will|is|are)\b"
+    r"|قد ايه|قد إيه|كام (?:يوم|ساعه|ساعة|دقيقه|دقيقة)|مده|مدة|امتى|إمتى|متى",
+    re.IGNORECASE,
+)
+
+
+def asks_for_a_price(text: str) -> bool:
+    """True when the message asks what something costs.
+
+    A fault report that also asks for a number ("النت قاطع، الجيجا بكام؟") is a fault first: the
+    caller checks ``_FAULT_REPORT`` before it takes the steps away.
+    """
+    prepared = _prepare(text)
+    folded = _fold_arabic(prepared)
+    if _ASKS_FOR_A_TIME.search(prepared) or _ASKS_FOR_A_TIME.search(folded):
+        return False
+    return bool(_ASKS_FOR_A_PRICE.search(prepared) or _ASKS_FOR_A_PRICE.search(folded))
+
+
 #: A policy case the customer states in Arabic. Each one is written as the phrase a customer
 #: actually types, because Arabic carries the request in the sentence itself instead of in a legal
 #: term: "حد دخل على حسابي" (someone got into my account) has no English "account takeover".

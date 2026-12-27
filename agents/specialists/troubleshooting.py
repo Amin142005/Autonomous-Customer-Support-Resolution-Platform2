@@ -191,16 +191,17 @@ def _excerpts(evidence: list[EvidenceItem] | None) -> str:
 
     Only the titles used to be passed, so the steps were written from a title and a playbook
     rather than from the article (CD-3121, CD-3123). The snippet is the section text, and the
-    citation says which section it came from.
+    citation says which section it came from. The first section is the best match (the evidence
+    arrives ranked) and is marked as such: handed three unmarked sections, the model answered from
+    whichever one it liked and blended the rest in (CD-3132).
     """
     items = evidence or []
     if not items:
         return "Knowledge base excerpts: none."
     blocks = [f"Knowledge base excerpts ({len(items)}), the retrieved article sections:"]
-    blocks += [
-        f"[{index}] {item.title} ({item.source})\n{item.snippet}"
-        for index, item in enumerate(items, start=1)
-    ]
+    for index, item in enumerate(items, start=1):
+        mark = " (best match - the answer comes from this one)" if index == 1 else ""
+        blocks.append(f"[{index}]{mark} {item.title} ({item.source})\n{item.snippet}")
     return "\n".join(blocks)
 
 

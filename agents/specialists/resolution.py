@@ -41,7 +41,12 @@ from agents.prompts import (
     memory_facts,
     ticket_history,
 )
-from agents.specialists.base import AgentResult, elapsed_ms, excerpt_facts
+from agents.specialists.base import (
+    MAX_REPLY_PASSAGES,
+    AgentResult,
+    elapsed_ms,
+    excerpt_facts,
+)
 from agents.specialists.clarify import article_covers, asks_only, read_detail
 from rag.text import has_arabic
 
@@ -144,18 +149,29 @@ def wants_steps(category: Category, text: str) -> bool:
     """Whether the customer reply carries a steps block at all.
 
     The default is yes: a ticket that reports something is what the steps are for, and every
-    category but ``OTHER`` says what it reports. ``OTHER`` is the bucket for "we could not name
-    it", so there the customer's own words decide: a question that reports nothing broken gets an
-    answer and no list, which is what CD-3131 was (a question about the plans came back as a plain
-    answer with a steps list lifted out of the articles, under our own heading). A question that
-    also reports a fault keeps its steps: they are the answer.
+    category but ``OTHER`` says what it reports. Two exceptions, both from live tickets where the
+    list was padding rather than help:
+
+    * a question that asks what something costs is answered in one sentence and gets no list,
+      whatever its category (CD-3132, "How much is extra data?", came back with a payment
+      walkthrough lifted from another article). A question about a duration or a date keeps its
+      steps: there the steps are the answer (0052, the porting ticket);
+    * ``OTHER`` is the bucket for "we could not name it", so there the customer's own words
+      decide: a question that reports nothing broken gets an answer and no list, which is what
+      CD-3131 was (a question about the plans came back as a plain answer with a steps list
+      lifted out of the articles, under our own heading).
+
+    A question that also reports a fault keeps its steps: they are the answer.
     """
+    text = text or ""
+    fault = bool(_FAULT_REPORT.search(text))
+    if not fault and rules.asks_for_a_price(text):
+        return False
     if category is not Category.OTHER:
         return True
-    text = text or ""
     if not rules.asks_an_answerable_question(text):
         return True
-    return bool(_FAULT_REPORT.search(text))
+    return fault
 
 
 #: What the reply says about a refund the records already support. One wording, used by the
@@ -873,7 +889,11 @@ class ResolutionAgent:
         # 0052: the passages the customer's message is about. Without them the reply had the steps
         # and nothing else, so a question the article answers ("how long does porting take?") had
         # no answer available and the model asked the customer instead of telling them.
-        passages = excerpt_facts([item.model_dump() for item in evidence])
+        passages = excerpt_facts(
+            [item.model_dump() for item in evidence],
+            mark_best=True,
+            limit=MAX_REPLY_PASSAGES,
+        )
         knowledge = (
             "Knowledge-base passages that answer what the customer wrote (answer from these, never "
             "name them, never invent a date, a time, an amount or a cause they do not state):\n"
