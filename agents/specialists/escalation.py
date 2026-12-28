@@ -86,6 +86,19 @@ def team_id(name: str | None) -> str | None:
     return _TEAM_NAMES.get(cleaned) or _TEAM_NAMES.get(cleaned.lower()) or cleaned
 
 
+def _quotes_the_condition(quote: str, policy: str) -> bool:
+    """True when ``quote`` really is a phrase of the article's escalation section.
+
+    A condition is quoted, not paraphrased: three consecutive words of the article's own text.
+    Otherwise "the phone does not support 5G" would pass for a condition the article never wrote.
+    """
+    words = _WORD.findall((quote or "").lower())
+    if len(words) < 3:
+        return False
+    haystack = " ".join(_WORD.findall((policy or "").lower()))
+    return " ".join(words[:3]) in haystack
+
+
 def _quotes_a_passage(reason: str, passages: list[str]) -> bool:
     """True when the model's reason repeats three consecutive words of a passage.
 
@@ -153,10 +166,18 @@ class EscalationAgent:
             model.escalation_required
             and article_policy
             and model.confidence >= ARTICLE_CONFIDENCE
+            and model.condition_confirmed
+            and _quotes_the_condition(model.matched_condition, article_policy)
         ):
             # 0067: the article states the condition and the model matched it. The conditions come
             # from the article, so a new one needs no code change; rules.py is only the safety net
             # for a model that says nothing.
+            # 0069: matching the article's condition is not enough - the condition has to be met,
+            # and only the customer's own message can say that. CD-3146 ("I pay for 5G and I do not
+            # get it") matched "the area has no 5G coverage" and escalated, though nobody had
+            # checked the coverage or whether the phone supports n78: the customer lost the six
+            # steps the article gives and got a hand-over sentence instead. The decision now has to
+            # name the condition and say the customer's message confirms it.
             decision = model.model_copy(
                 update={
                     "team": team_id(model.team) or DEFAULT_TEAM,

@@ -89,6 +89,9 @@ async def resolution_planning(state: SupportState) -> dict[str, Any]:
             # subject and the opening message are the ticket as it was opened, not what the
             # customer just wrote.
             language_text=latest_customer_message(state) or None,
+            # 0069: the reply answers the newest message, so that message is marked as the one to
+            # answer instead of leaving the ticket's opening problem as the only subject in view.
+            latest_customer_text=latest_customer_message(state) or None,
         )
         await tracer.llm(PLANNING, result.usage, result.duration_ms, "resolution plan")
     return finish(PLANNING, {"resolution_plan": dump(result.output)}, result.usage)

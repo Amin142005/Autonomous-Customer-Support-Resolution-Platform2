@@ -174,3 +174,8 @@ class EscalationDecision(BaseModel):
     policy_matched: bool = False
     rule_ids: list[str] = Field(default_factory=list)
     confidence: float = Field(ge=0, le=1, default=0.8)
+    #: 0069: the article's own escalation condition, quoted, and whether the customer's message
+    #: itself states the fact that satisfies it. A condition that needs a check nobody has done yet
+    #: is not met: the reply asks for that check instead of handing the ticket to a person.
+    matched_condition: str = ""
+    condition_confirmed: bool = False

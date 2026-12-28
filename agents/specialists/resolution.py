@@ -46,6 +46,7 @@ from agents.specialists.base import (
     AgentResult,
     elapsed_ms,
     excerpt_facts,
+    steps_from_the_article,
 )
 from agents.specialists.clarify import article_covers, asks_only, read_detail
 from rag.text import has_arabic
@@ -706,6 +707,7 @@ class ResolutionAgent:
         policy_escalation: bool = False,
         newest_customer_text: str | None = None,
         language_text: str | None = None,
+        latest_customer_text: str | None = None,
     ) -> AgentResult[ResolutionPlan]:
         started = time.perf_counter()
         text = f"{subject}\n{body}"
@@ -783,6 +785,25 @@ class ResolutionAgent:
                 duration_ms=elapsed_ms(started),
             )
 
+        # 0069: the steps of the reply are the best article's own steps, in the article's own
+        # order. Handed to the model, the diagnosis list was picked over and reordered: the cable
+        # speed test, which the article puts first because it tells a line fault from coverage,
+        # came last, and the 5 GHz step for the far rooms was dropped. The diagnosis list is kept
+        # as the fallback, because it is the one that can translate steps for a reply written in a
+        # language the article is not written in.
+        reply_arabic = has_arabic(language_text or f"{subject}\n{body}")
+        intended = [
+            step
+            for step in customer_safe_steps(
+                steps_from_the_article([item.model_dump() for item in evidence], arabic=reply_arabic)
+                or diagnosis.customer_steps
+            )
+            # A step the output guard refuses (the password article names the router page
+            # 192.168.1.1, a private address) would withhold the whole reply, so that one step is
+            # not sent: the customer still gets the answer instead of "a person must write this".
+            if validate_customer_output(step).ok
+        ]
+
         def offline(article_answer: str = "") -> ReplyDraft:
             lines = [
                 f"Hi {_first_name(context)},",
@@ -804,9 +825,7 @@ class ResolutionAgent:
                 lines.append(article_answer)
             steps: list[str] = []
             if wants_steps(classification.category, newest):
-                steps = steps_in_language(
-                    customer_safe_steps(diagnosis.customer_steps), "\n".join(lines)
-                )[:MAX_REPLY_STEPS]
+                steps = steps_in_language(intended, "\n".join(lines))[:MAX_REPLY_STEPS]
             if steps:
                 numbered = [f"{index}. {step}" for index, step in enumerate(steps, start=1)]
                 lines += ["", "Here is what we suggest:", *numbered]
@@ -848,7 +867,6 @@ class ResolutionAgent:
         # The reply follows the customer's newest message, not the ticket as it was opened (0030's
         # rule, applied where the reply is written): an English question inside an Arabic ticket
         # used to be answered in Arabic, because the subject and the opening message are Arabic.
-        reply_arabic = has_arabic(language_text or f"{subject}\n{body}")
         language = "Arabic" if reply_arabic else "English"
         # Our own runbook notes stay out of the reply prompt: they are written for the team ("check
         # the line status on the OLT"), and handed to the reply model they come back to the
@@ -871,7 +889,7 @@ class ResolutionAgent:
         needs_steps = wants_steps(classification.category, newest)
         steps = ""
         if needs_steps:
-            steps = f"Steps: {' | '.join(customer_safe_steps(diagnosis.customer_steps))}."
+            steps = f"Steps: {' | '.join(intended)}."
         money_fact = ""
         if refund and duplicate:
             charge_ids = [str(charge) for charge in duplicate.get("charge_ids") or []]
@@ -913,7 +931,16 @@ class ResolutionAgent:
         result = await call_structured(
             ReplyDraft,
             system=build_system(REPLY_PROMPT),
-            user=build_user(subject, body, facts, history=ticket_history(context)),
+            # 0069: the newest message is marked as the one to answer. The prompt used to open on
+            # the ticket as it was opened, so a follow-up about something else was answered with
+            # the old problem's apology and the old problem's steps.
+            user=build_user(
+                subject,
+                body,
+                facts,
+                history=ticket_history(context),
+                latest=(latest_customer_text or "").strip(),
+            ),
             offline=offline,
             agent="resolution",
         )
@@ -923,7 +950,7 @@ class ResolutionAgent:
             # question back instead of answering. The article is the answer, so it is used:
             # offline() builds the reply from that article's customer steps, and invents nothing
             # (no date, no time, no cause). A reply that answers as well as asks is left alone.
-            steps_for_customer = customer_safe_steps(diagnosis.customer_steps)
+            steps_for_customer = intended
             grounded = offline("" if steps_for_customer else _article_answer(evidence))
             draft = grounded.model_copy(
                 update={
@@ -938,9 +965,9 @@ class ResolutionAgent:
             # right language, and a customer reading a language they did not write in is worse
             # than a plainer answer. The other direction is left to the model: offline() is English.
             draft = offline()
-        # The customer's own steps only (0044). ``customer_safe_steps`` stays in front as a second
-        # filter: the list is the model's, and a team step in it must still not reach the reply.
-        intended = customer_safe_steps(diagnosis.customer_steps)
+        # The steps are the customer's own, from the one article the message matched (0044, 0069).
+        # ``customer_safe_steps`` stays in front as a second filter: a team step must never reach
+        # the reply.
         reply = drop_article_references(draft.customer_reply)
         if needs_steps:
             reply = _ground_response(reply, intended)

@@ -3,12 +3,14 @@ way a knowledge-base passage is written into a prompt."""
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
 from app.schemas.workflow import TokenUsage, ToolCallRecord
 from app.tools import ToolRegistry, ToolResult, get_registry
+from rag.text import has_arabic
 
 T = TypeVar("T")
 
@@ -96,3 +98,52 @@ def excerpt_facts(
         label = "(best match) " if mark_best and position == 1 else ""
         lines.append(f"- {label}{title}: {text}" if title else f"- {label}{text}")
     return lines
+
+
+#: The heading an article keeps its numbered fix under, in either script ("Fix, step by step",
+#: "خطوات الحل بالترتيب").
+_STEPS_HEADING = re.compile(r"خطوات|steps?\b|fix", re.IGNORECASE)
+#: A step number: "1." or "1)", at the start of a line or after a space, and never a decimal
+#: ("2.4 جيجا" is a band, not the second step, and "192.168.1.1" is an address).
+_STEP_NUMBER = re.compile(r"(?:^|(?<=\s))\d{1,2}[.)]\s+(?=\D)", re.MULTILINE)
+
+
+def _steps_from_section(text: str) -> list[str]:
+    """The numbered items of one article section, in order.
+
+    The articles write them one per line in the NileTel knowledge base and run them together in a
+    single paragraph in the older demo articles, so the numbers themselves are the boundaries.
+    """
+    parts = _STEP_NUMBER.split(text or "")
+    return [" ".join(part.split()) for part in parts[1:] if part.strip()]
+
+
+def steps_from_the_article(items: list[dict], *, arabic: bool | None = None) -> list[str]:
+    """The numbered steps the best article itself lists, in the article's own order, or ``[]``.
+
+    The steps of a reply used to be the diagnosis model's own list, and the model picked and
+    reordered them: on "الواي فاي ضعيف في أوضة النوم" it gave the router placement, then the
+    channel change, then the cable speed test - all three written in the article, but with the
+    article's first step (test the cable to tell a line fault from coverage) last and its third
+    (the 5 GHz band for the far rooms) dropped altogether. The article's order is the order to try
+    things in, so the steps are read from the article itself and kept in that order.
+
+    Only the best-ranked article is read: a runner-up article's steps are how a password question
+    was answered with the weak-signal steps (CD-3145). ``arabic`` keeps the steps written in the
+    reply's script; a step in the other script is left to the diagnosis's translated list, which is
+    what a reply in a language the article is not written in has to use.
+    """
+    if not items:
+        return []
+    best_article = items[0].get("article_id")
+    for item in items:
+        if item.get("article_id") != best_article:
+            continue
+        if not _STEPS_HEADING.search(item.get("heading") or ""):
+            continue
+        steps = _steps_from_section(item.get("snippet") or "")
+        if arabic is not None:
+            steps = [step for step in steps if has_arabic(step) == arabic]
+        if steps:
+            return steps
+    return []

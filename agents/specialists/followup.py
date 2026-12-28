@@ -73,6 +73,18 @@ _CONTINUATION = re.compile(
     re.IGNORECASE,
 )
 
+def continues_the_old_problem(text: str) -> bool:
+    """True when the message says the old problem is still there ("still down", "نفس المشكلة").
+
+    A continuation names no subject of its own, so the ticket it continues is the subject: the
+    article for the problem the ticket was opened with is the right one. Anything else is read as
+    what the customer is writing about now, and that message is what the knowledge base is asked
+    about (0069). Shared with the knowledge node, so the two never disagree about which message a
+    run is about.
+    """
+    return bool(_CONTINUATION.search(" ".join((text or "").split())))
+
+
 #: The customer is asking about the company itself, not about their service.
 _COMPANY_NOUN = re.compile(
     r"\bcompan(?:y|ies)\b|\bbusiness\b|\bbrand\b|\borgani[sz]ation\b|\bprovider\b"

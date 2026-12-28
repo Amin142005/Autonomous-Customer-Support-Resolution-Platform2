@@ -45,7 +45,10 @@ class KnowledgeAgent:
     ) -> AgentResult[KnowledgeResult]:
         started = time.perf_counter()
         calls: list[ToolCallRecord] = []
-        query = f"{subject} {body}"
+        # One subject per search (0069): a caller that has already decided what the customer is
+        # writing about passes the subject as the body and leaves the ticket subject empty, so the
+        # old problem's words cannot come back into the query through this line.
+        query = " ".join(part.strip() for part in (subject, body) if part and part.strip())
         search = await run_tool(
             registry,
             "search_docs",

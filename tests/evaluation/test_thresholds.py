@@ -19,8 +19,10 @@ import pytest
 from app.schemas.common import Severity
 
 from agents.specialists import EscalationAgent, SupervisorAgent
+from agents.specialists.base import steps_from_the_article
 from agents.specialists.resolution import MAX_REPLY_STEPS, customer_safe_steps
 from rag.retriever import retrieve
+from rag.text import has_arabic
 
 DATASET = pathlib.Path(__file__).resolve().parents[2] / "datasets" / "eval_cases.json"
 CASES = json.loads(DATASET.read_text(encoding="utf-8"))
@@ -83,8 +85,16 @@ async def citation_and_grounding(pipeline) -> tuple[tuple[float, list], tuple[fl
         reply = run.plan.customer_reply.lower()
         # The reply is a short message by design (MAX_REPLY_STEPS, customer-safe steps only), so
         # grounding means: every step we chose to send is really in the reply. Since 0044 the steps
-        # we send are the customer list, never the team's procedure.
-        intended = customer_safe_steps(run.diag.customer_steps)[:MAX_REPLY_STEPS]
+        # we send are the customer list, never the team's procedure. Since 0069 they are the best
+        # article's own steps in its own order when the article lists them, so the measure reads
+        # the same source the reply reads and falls back to the diagnosis list exactly as the
+        # reply does.
+        intended = customer_safe_steps(
+            steps_from_the_article(
+                [item.model_dump() for item in run.know.evidence], arabic=has_arabic(run.t.body)
+            )
+            or run.diag.customer_steps
+        )[:MAX_REPLY_STEPS]
         if not all(step.lower() in reply for step in intended):
             ungrounded.append(number)
     n = len(DEMO_IDS)

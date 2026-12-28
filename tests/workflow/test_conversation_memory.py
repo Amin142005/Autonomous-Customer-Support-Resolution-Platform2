@@ -79,7 +79,7 @@ def prompts(monkeypatch) -> list[str]:
 
 
 def test_the_follow_up_reaches_the_agents_that_answer(client: TestClient, prompts):
-    """The customer's new message is in the prompt, marked as a follow-up, as untrusted data."""
+    """The customer's new message is in the prompt, marked as the newest one, as untrusted data."""
     headers = _register(client, "conversation@example.com", "أمين شريف")
     ticket = _open_ticket(client, headers)
     assert prompts, "the opening message should have been diagnosed"
@@ -91,7 +91,11 @@ def test_the_follow_up_reaches_the_agents_that_answer(client: TestClient, prompt
     assert prompts, "the follow-up should have been diagnosed too"
     diagnosis_prompt = prompts[0]
     assert FOLLOW_UP in diagnosis_prompt
-    assert "[Customer follow-up]" in diagnosis_prompt
+    # 0069: the diagnosis reads the customer's own words, and the newest message has its own block.
+    # Our own reply is no longer handed over: its numbered steps came back to the customer a second
+    # time on the next message, which is what CD-3145 was.
+    assert "Newest message from the customer" in diagnosis_prompt
+    assert "[Our reply]" not in diagnosis_prompt
     assert OUTAGE_BODY in diagnosis_prompt  # the opening message is still there
     # it is the customer's words: inside the untrusted block, never mixed into our own facts
     untrusted_start = diagnosis_prompt.index('<untrusted_content source="ticket"')

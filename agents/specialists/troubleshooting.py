@@ -186,7 +186,7 @@ CUSTOMER_PLAYBOOKS: dict[Category, list[str]] = {
 }
 
 
-def _excerpts(evidence: list[EvidenceItem] | None) -> str:
+def _excerpts(evidence: list[EvidenceItem] | None, *, best_article_only: bool = False) -> str:
     """The retrieved article sections themselves, titled and cited.
 
     Only the titles used to be passed, so the steps were written from a title and a playbook
@@ -194,13 +194,26 @@ def _excerpts(evidence: list[EvidenceItem] | None) -> str:
     citation says which section it came from. The first section is the best match (the evidence
     arrives ranked) and is marked as such: handed three unmarked sections, the model answered from
     whichever one it liked and blended the rest in (CD-3132).
+
+    ``best_article_only`` keeps the sections of the best-ranked article and drops the runners-up.
+    It is on when the customer's newest message is the subject: then the article for that message
+    is the one the steps come from, and a second article's steps are how a password question was
+    answered with the weak-signal steps (CD-3145). A continuation ("still down") keeps all of them,
+    because the article the customer is still waiting on can be the second one.
     """
-    items = evidence or []
+    items = list(evidence or [])
+    if best_article_only and items:
+        best_article = items[0].article_id
+        items = [item for item in items if item.article_id == best_article]
     if not items:
         return "Knowledge base excerpts: none."
     blocks = [f"Knowledge base excerpts ({len(items)}), the retrieved article sections:"]
     for index, item in enumerate(items, start=1):
-        mark = " (best match - the answer comes from this one)" if index == 1 else ""
+        mark = (
+            " (best match - the causes and both step lists come from this one)"
+            if index == 1
+            else " (context only - never a source of steps)"
+        )
         blocks.append(f"[{index}]{mark} {item.title} ({item.source})\n{item.snippet}")
     return "\n".join(blocks)
 
@@ -238,6 +251,9 @@ class TroubleshootingAgent:
         evidence: list[EvidenceItem] | None = None,
         previous_cases: list[PreviousCase] | None = None,
         registry: ToolRegistry | None = None,
+        *,
+        latest: str = "",
+        best_article_only: bool = False,
     ) -> AgentResult[Diagnosis]:
         started = time.perf_counter()
         calls: list[ToolCallRecord] = []
@@ -266,17 +282,21 @@ class TroubleshootingAgent:
                 confidence=0.8 if fact_causes else 0.6,
             )
 
-        known = memory_facts(context)
+        # 0069: the runbook steps an earlier run of this ticket wrote to memory stay out of the
+        # diagnosis prompt, exactly as they already stayed out of the reply prompt (0044). Handed
+        # back as "what we already know", they were the previous reply's steps, and the diagnosis
+        # gave them to the customer a second time for a message they did not answer.
+        known = memory_facts(context, skip_kinds=("troubleshooting",))
         facts = (
             f"Category: {category.value}. "
             f"Active incidents: {len((status or {}).get('incidents', []))}.\n"
-            f"{_excerpts(evidence)}"
+            f"{_excerpts(evidence, best_article_only=best_article_only)}"
             + (f"\n{known}" if known else "")
         )
         result = await call_structured(
             Diagnosis,
             system=build_system(DIAGNOSIS_PROMPT),
-            user=build_user(subject, body, facts, history=ticket_history(context)),
+            user=build_user(subject, body, facts, history=ticket_history(context), latest=latest),
             offline=offline,
             agent="troubleshooting",
         )
